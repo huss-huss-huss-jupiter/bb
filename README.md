@@ -1,0 +1,26 @@
+# Blockbench In-Game (Fabric 1.21.4)
+
+Budowanie: zainstaluj JDK 21, w folderze projektu: `gradle build` (albo otwórz w IntelliJ i uruchom Gradle -> build).
+Gotowy mod: `build/libs/blockbench-ingame-1.0.0.jar` do folderu `mods` (+ Fabric API).
+
+Otwieranie edytora: **Prawy Ctrl + U** (zamykanie: Esc albo to samo).
+
+## Tryby
+- **Edit** – kostki i kości: pozycja, rozmiar, pivot, obrót, UV (box/wolne), gizmo (W/E/R), lista obiektów.
+- **Paint** – malowanie po modelu 3D i po teksturze: pędzel, gumka, wiadro, pipeta, paleta, RGB/hex, rozmiar tekstury, import/eksport PNG.
+- **Animate** – oś czasu, klatki kluczowe (obrót/pozycja/skala), płynne/liniowe, pętla, odtwarzanie (Spacja). Zmiana wartości lub gizmo = auto-klatka.
+- **Display** – podgląd i ustawienia: ręka 3 os./1 os. (L/P), głowa, GUI, ziemia, ramka.
+
+## Pliki
+- Zapis/odczyt: `.minecraft/blockbench/*.bbmodel` (otwiera się też w prawdziwym Blockbench).
+- Eksport: `resourcepacks/BB_<nazwa>` -> włącz paczkę i `/give @s stick[item_model="bb:<nazwa>"]`.
+- Autozapis przy zamknięciu: `blockbench/autosave.bbmodel`.
+
+Skróty: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, LPM/PPM obrót kamery, ŚPM przesuwanie, kółko zoom.
+
+## PojavLauncher / telefon
+- Edytor otwierasz przyciskiem **Blockbench** w lewym górnym rogu menu pauzy (Esc) lub ekranu tytułowego.
+- W grze ustaw **Skala GUI = 1 lub 2** (Opcje > Ustawienia wideo), inaczej panele się nie zmieszczą.
+- Kamera palcem: przyciski **Obrót** / **Przesuń** / **+** / **-** w widoku (zamiast PPM/ŚPM/kółka).
+- Klatki: przyciski "+ Klatka" i "- Usuń klatkę"; odtwarzanie: przycisk "Odtwórz".
+- Budowanie jara bez komputera: wrzuć projekt na GitHub, zakładka Actions > build > pobierz artefakt.

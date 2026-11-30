@@ -24,3 +24,10 @@ Skróty: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, LPM/PPM obrót kamery, ŚPM przes
 - Kamera palcem: przyciski **Obrót** / **Przesuń** / **+** / **-** w widoku (zamiast PPM/ŚPM/kółka).
 - Klatki: przyciski "+ Klatka" i "- Usuń klatkę"; odtwarzanie: przycisk "Odtwórz".
 - Budowanie jara bez komputera: wrzuć projekt na GitHub, zakładka Actions > build > pobierz artefakt.
+
+## Przedmioty (jak ItemsAdder, ale z GUI)
+- Przycisk **Przedmioty** obok **Blockbench** (menu pauzy / ekran tytułowy) albo "Przedmioty" w pasku edytora.
+- Nazwa (kody &a &b...), lore, item bazowy, model z zapisanych, CustomModelData, umiejętności (pocisk, doskok, leczenie, efekt, AOE, komenda).
+- Przyciski: Eksport + włącz paczkę (BB_models włącza się sama), /bbgive, /give, Połóż: display, Połóż: item (kopiują komendę do schowka).
+- Dane: `.minecraft/blockbench/items.json`.
+- Umiejętności działają w świecie jednoosobowym i na serwerze Fabric z tym modem.

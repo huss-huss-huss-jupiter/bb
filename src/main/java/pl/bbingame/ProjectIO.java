@@ -448,23 +448,72 @@ public final class ProjectIO {
 
     // ===================== eksport: paczka zasobów 1.21.4 =====================
 
-    /** Tworzy resourcepacks/BB_<nazwa> z modelem, teksturą i definicją przedmiotu (item_model "bb:<nazwa>"). */
-    public static String exportPack(Project p) throws IOException {
-        String id = safe(p.name);
-        Path root = FabricLoader.getInstance().getGameDir().resolve("resourcepacks").resolve("BB_" + id);
+    /**
+     * Tworzy resourcepacks/BB_models: każdy zapisany .bbmodel jako model "bb:<nazwa>" (item_model),
+     * a dla przedmiotów z biblioteki nadpisuje assets/minecraft/items/<baza>.json (custom_model_data).
+     */
+    public static List<String> exportAll(List<ItemStore.ItemDef> defs) throws IOException {
+        Path root = FabricLoader.getInstance().getGameDir().resolve("resourcepacks").resolve("BB_models");
         Path models = root.resolve("assets/bb/models/item");
         Path items = root.resolve("assets/bb/items");
         Path tex = root.resolve("assets/bb/textures/item");
+        Path mcItems = root.resolve("assets/minecraft/items");
         Files.createDirectories(models);
         Files.createDirectories(items);
         Files.createDirectories(tex);
+        Files.createDirectories(mcItems);
         Files.writeString(root.resolve("pack.mcmeta"),
-                "{\"pack\":{\"pack_format\":46,\"description\":\"Blockbench In-Game: " + id + "\"}}");
-        Files.writeString(items.resolve(id + ".json"),
-                "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"bb:item/" + id + "\"}}");
-        Files.write(tex.resolve(id + ".png"), png(p));
-        Files.writeString(models.resolve(id + ".json"), GSON.toJson(javaModel(p, id)));
-        return id;
+                "{\"pack\":{\"pack_format\":46,\"description\":\"Blockbench In-Game\"}}");
+        List<String> ids = new ArrayList<>();
+        for (Path f : list(".bbmodel")) {
+            String stem = f.getFileName().toString();
+            stem = stem.substring(0, stem.length() - 8);
+            if (stem.equals("autosave")) continue;
+            Project p;
+            try {
+                p = fromJson(Files.readString(f));
+            } catch (Exception e) {
+                continue;
+            }
+            String id = safe(stem);
+            Files.write(tex.resolve(id + ".png"), png(p));
+            Files.writeString(models.resolve(id + ".json"), GSON.toJson(javaModel(p, id)));
+            Files.writeString(items.resolve(id + ".json"),
+                    "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"bb:item/" + id + "\"}}");
+            ids.add(id);
+        }
+        Map<String, List<ItemStore.ItemDef>> byBase = new LinkedHashMap<>();
+        for (ItemStore.ItemDef d : defs) {
+            if (d.base != null && d.base.startsWith("minecraft:")) byBase.computeIfAbsent(d.base.substring(10), k -> new ArrayList<>()).add(d);
+        }
+        for (Map.Entry<String, List<ItemStore.ItemDef>> en : byBase.entrySet()) {
+            String name = en.getKey();
+            List<ItemStore.ItemDef> l = new ArrayList<>(en.getValue());
+            l.sort(Comparator.comparingInt(d -> d.cmd));
+            JsonObject model = new JsonObject();
+            model.addProperty("type", "minecraft:range_dispatch");
+            model.addProperty("property", "minecraft:custom_model_data");
+            model.addProperty("index", 0);
+            JsonArray entries = new JsonArray();
+            for (ItemStore.ItemDef d : l) {
+                JsonObject e = new JsonObject();
+                e.addProperty("threshold", d.cmd);
+                JsonObject m = new JsonObject();
+                m.addProperty("type", "minecraft:model");
+                m.addProperty("model", (d.model == null || d.model.isEmpty()) ? "minecraft:item/" + name : "bb:item/" + d.model);
+                e.add("model", m);
+                entries.add(e);
+            }
+            model.add("entries", entries);
+            JsonObject fb = new JsonObject();
+            fb.addProperty("type", "minecraft:model");
+            fb.addProperty("model", "minecraft:item/" + name);
+            model.add("fallback", fb);
+            JsonObject top = new JsonObject();
+            top.add("model", model);
+            Files.writeString(mcItems.resolve(name + ".json"), GSON.toJson(top));
+        }
+        return ids;
     }
 
     static double cl(double v) {
@@ -494,6 +543,7 @@ public final class ProjectIO {
                     ang = c.rot[i];
                 }
             }
+            ang = Math.max(-45, Math.min(45, Math.round(ang / 22.5) * 22.5));
             if (ax >= 0 && Math.abs(ang) > 1e-6) {
                 JsonObject r = new JsonObject();
                 r.addProperty("angle", ang);

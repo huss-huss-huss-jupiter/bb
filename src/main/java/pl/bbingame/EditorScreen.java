@@ -390,12 +390,48 @@ public class EditorScreen extends Screen {
     }
 
     void exportPack() {
+        exportAndEnable(true);
+    }
+
+    void exportAndEnable(boolean saveModel) {
         try {
-            String id = ProjectIO.exportPack(P);
-            toast("Wyeksportowano paczkę zasobów: resourcepacks/BB_" + id + "\nWłącz ją i wpisz: /give @s stick[item_model=\"bb:" + id + "\"]");
+            if (saveModel) ProjectIO.saveModel(P);
+            ItemStore.save();
+            List<String> ids = ProjectIO.exportAll(ItemStore.defs);
+            enablePack();
+            toast("Paczka BB_models gotowa (" + ids.size() + " modeli).\nModel jako item_model: bb:" + ProjectIO.safe(P.name));
         } catch (Exception e) {
             toast("Błąd eksportu: " + e.getMessage());
         }
+    }
+
+    void enablePack() {
+        try {
+            net.minecraft.resource.ResourcePackManager m = client.getResourcePackManager();
+            m.scanPacks();
+            if (m.getEnabledIds().contains("file/BB_models")) {
+                client.reloadResources();
+            } else {
+                m.enable("file/BB_models");
+                client.options.refreshResourcePacks(m);
+            }
+        } catch (Throwable t) {
+            toast("Włącz paczkę BB_models ręcznie: Opcje > Paczki zasobów");
+        }
+    }
+
+    void copy(String s) {
+        client.keyboard.setClipboard(s);
+        toast("Skopiowano do schowka:\n" + (s.length() > 90 ? s.substring(0, 90) + "..." : s));
+    }
+
+    String giveModelCmd() {
+        return "/give @s minecraft:stick[item_model=\"bb:" + ProjectIO.safe(P.name) + "\"]";
+    }
+
+    String groundModelCmd() {
+        return "/summon item_display ~ ~1 ~ {item:{id:\"minecraft:stick\",count:1,components:{\"minecraft:item_model\":\"bb:"
+                + ProjectIO.safe(P.name) + "\"}},item_display:\"fixed\"}";
     }
 
     void openList(String title, String ext, Consumer<Path> pick) {
@@ -694,7 +730,7 @@ public class EditorScreen extends Screen {
         }
         @Override boolean chr(char ch) {
             if (!editing) return false;
-            if (ch >= 32 && ch != 127 && buf.length() < 40) buf += ch;
+            if (ch >= 32 && ch != 127 && buf.length() < 200) buf += ch;
             return true;
         }
         @Override void blur() {
@@ -1103,8 +1139,9 @@ public class EditorScreen extends Screen {
             x += 56;
         }
         x += 10;
-        String[] fn = {"Nowy", "Otwórz", "Zapisz", "Eksport", "Cofnij", "Ponów"};
-        Runnable[] fa = {this::newProject, this::openFile, this::save, this::exportPack, this::doUndo, this::doRedo};
+        String[] fn = {"Nowy", "Otwórz", "Zapisz", "Eksport", "Cofnij", "Ponów", "/give", "/połóż", "Przedmioty"};
+        Runnable[] fa = {this::newProject, this::openFile, this::save, this::exportPack, this::doUndo, this::doRedo,
+                () -> copy(giveModelCmd()), () -> copy(groundModelCmd()), () -> client.setScreen(new ItemsScreen())};
         for (int i = 0; i < fn.length; i++) {
             final String lab = fn[i];
             int bw = textRenderer.getWidth(lab) + 12;
@@ -1531,6 +1568,11 @@ public class EditorScreen extends Screen {
         c.fill(width - RIGHT, TOP, width, height, 0xFF1A1A20);
         for (W w : ws) w.draw(c, mx, my);
 
+        drawToast(c);
+        if (ovList != null) drawOverlay(c, mx, my);
+    }
+
+    void drawToast(DrawContext c) {
         if (System.currentTimeMillis() < toastUntil && !toast.isEmpty()) {
             String[] lines = toast.split("\n");
             int bw = 0;
@@ -1539,7 +1581,6 @@ public class EditorScreen extends Screen {
             c.fill(bx - 4, by - 3, bx + bw + 4, by + lines.length * 11 + 3, 0xDD000000);
             for (int i = 0; i < lines.length; i++) c.drawText(textRenderer, lines[i], bx, by + i * 11, 0xFFFFFFFF, false);
         }
-        if (ovList != null) drawOverlay(c, mx, my);
     }
 
     void drawOverlay(DrawContext c, int mx, int my) {

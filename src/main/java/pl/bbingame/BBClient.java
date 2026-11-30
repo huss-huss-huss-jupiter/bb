@@ -31,6 +31,8 @@ public class BBClient implements ClientModInitializer {
             if (screen instanceof GameMenuScreen || screen instanceof TitleScreen) {
                 Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Blockbench"),
                         b -> client.setScreen(new EditorScreen())).dimensions(4, 4, 80, 20).build());
+                Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Przedmioty"),
+                        b -> client.setScreen(new ItemsScreen())).dimensions(88, 4, 80, 20).build());
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {

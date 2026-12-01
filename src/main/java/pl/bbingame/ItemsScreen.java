@@ -10,25 +10,56 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.function.*;
 
-/** Ekran "Przedmioty": biblioteka własnych przedmiotów (jak ItemsAdder): nazwa, lore, CustomModelData, model i umiejętności. */
+/** Ekran "Przedmioty": biblioteka własnych przedmiotów (nazwa, lore, statystyki, jedzenie, umiejętności, komendy). */
 public class ItemsScreen extends EditorScreen {
-    static int selDef = 0, selAb = 0, listScroll = 0, abScroll = 0;
+    static int selDef = 0, selAb = 0, tab = 0, lineSel = -1, contScroll = 0, sideScroll = 0;
 
+    static final String[] TABS = {"Ogólne", "Opis", "Statystyki", "Umiejętności", "Komendy"};
     static final String[] BASES = {"minecraft:stick", "minecraft:paper", "minecraft:blaze_rod", "minecraft:bone",
-            "minecraft:diamond_sword", "minecraft:iron_sword", "minecraft:golden_sword", "minecraft:netherite_sword"};
-    static final String[] TRIG = {"PPM", "Shift + PPM", "LPM (uderzenie)"};
-    static final String[] TYPES = {"PROJECTILE", "DASH", "HEAL", "POTION", "AOE", "COMMAND"};
-    static final String[] TYPE_PL = {"Pocisk", "Doskok", "Leczenie", "Efekt mikstury", "Obszar (AOE)", "Komenda"};
+            "minecraft:diamond_sword", "minecraft:iron_sword", "minecraft:golden_sword", "minecraft:netherite_sword",
+            "minecraft:carrot_on_a_stick", "minecraft:nether_star", "minecraft:amethyst_shard", "minecraft:feather"};
+    static final String[] RAR = {"common", "uncommon", "rare", "epic"};
+    static final String[] RAR_PL = {"Zwykły (biały)", "Niezwykły (żółty)", "Rzadki (niebieski)", "Epicki (fioletowy)"};
+    static final int[] RAR_COL = {0xFFBBBBBB, 0xFFFFFF55, 0xFF55FFFF, 0xFFFF55FF};
+    static final String[] TRIG_PL = {"PPM", "Shift + PPM", "LPM (uderzenie)", "Trafienie wroga", "Pasywnie w ręce"};
+    static final String[] TYPES = {"PROJECTILE", "DASH", "TELEPORT", "HEAL", "POTION", "AOE", "IGNITE", "LAUNCH",
+            "LIFESTEAL", "LIGHTNING", "SUMMON", "MESSAGE", "COMMAND"};
+    static final String[] TYPE_PL = {"Pocisk", "Doskok", "Teleport (blink)", "Leczenie", "Efekt mikstury", "Obszar (AOE)",
+            "Podpalenie celu", "Podrzut celu", "Kradzież życia", "Piorun", "Przywołanie mobów", "Wiadomość", "Komenda"};
     static final String[] ORIG = {"PLAYER", "WATER", "SKY"};
     static final String[] ORIG_PL = {"Z gracza", "Z najbliższej wody", "Z góry nad celem"};
     static final String[] TARG = {"AIM", "ENEMY", "SELF"};
     static final String[] TARG_PL = {"Kierunek patrzenia", "Najbliższy wróg", "W siebie"};
     static final String[] PARTS = {"splash", "dripping_water", "bubble", "flame", "soul_fire_flame", "cloud", "crit",
-            "enchanted_hit", "heart", "smoke", "end_rod", "firework", "electric_spark", "snowflake", "portal", "witch"};
+            "enchanted_hit", "heart", "smoke", "end_rod", "firework", "electric_spark", "snowflake", "portal", "witch",
+            "happy_villager", "note", "explosion", "lava"};
     static final String[] EFFECTS = {"speed", "slowness", "strength", "regeneration", "resistance", "fire_resistance",
-            "jump_boost", "night_vision", "invisibility", "poison", "weakness", "wither", "blindness", "levitation", "glowing"};
+            "jump_boost", "night_vision", "invisibility", "poison", "weakness", "wither", "blindness", "levitation",
+            "glowing", "slow_falling", "absorption", "haste", "mining_fatigue", "nausea", "hunger"};
+    static final String[] SOUNDS = {"", "minecraft:entity.generic.splash", "minecraft:entity.blaze.shoot",
+            "minecraft:entity.lightning_bolt.thunder", "minecraft:entity.player.levelup", "minecraft:entity.enderman.teleport",
+            "minecraft:entity.firework_rocket.launch", "minecraft:entity.generic.explode", "minecraft:entity.ender_dragon.growl",
+            "minecraft:entity.evoker.cast_spell", "minecraft:block.beacon.activate", "minecraft:entity.wither.shoot"};
+    static final String[] CODES = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"};
+    static final int[] CODE_COL = {0xFF000000, 0xFF0000AA, 0xFF00AA00, 0xFF00AAAA, 0xFFAA0000, 0xFFAA00AA, 0xFFFFAA00,
+            0xFFAAAAAA, 0xFF555555, 0xFF5555FF, 0xFF55FF55, 0xFF55FFFF, 0xFFFF5555, 0xFFFF55FF, 0xFFFFFF55, 0xFFFFFFFF};
+    static final String[] FMT = {"l", "o", "n", "m", "r"};
 
-    int colRx;
+    static final String[] PRESET_NAMES = {"Kula wodna", "Kula ognia", "Piorun", "Teleport", "Doskok", "Leczenie",
+            "Fala uderzeniowa", "Podpalenie (trafienie)", "Kradzież życia (trafienie)", "Pasywna szybkość (w ręce)"};
+
+    int sideFrom, contentFrom, contentH, sideH;
+    int activeRegion = 0, scrollRegion = 0, lastDragY;
+    int cx, cw, cardTop;
+    CardBg card;
+
+    // geometria regionów
+    int sideX() { return 6; }
+    int sideW() { return 152; }
+    int regTop() { return TOP + 30; }
+    int regBottom() { return height - 6; }
+    int contX() { return 168; }
+    int contW() { return Math.min(width - 174, 640); }
 
     public ItemsScreen() {
         super();
@@ -44,6 +75,14 @@ public class ItemsScreen extends EditorScreen {
     public void removed() {
         ItemStore.save();
         super.removed();
+    }
+
+    @Override
+    int yShift(W w) {
+        int i = ws.indexOf(w);
+        if (i >= contentFrom) return contScroll;
+        if (i >= sideFrom) return sideScroll;
+        return 0;
     }
 
     // ===================== pomocnicze =====================
@@ -64,14 +103,19 @@ public class ItemsScreen extends EditorScreen {
         return s.replaceAll("&.", "");
     }
 
-    static String next(String cur, String[] arr) {
-        int i = Arrays.asList(arr).indexOf(cur);
-        return arr[(i + 1) % arr.length];
+    static int idx(String[] arr, String cur) {
+        return Arrays.asList(arr).indexOf(cur);
     }
 
-    static String label(String[] arr, String[] pl, String cur) {
-        int i = Arrays.asList(arr).indexOf(cur);
-        return i >= 0 ? pl[i] : cur;
+    static String label(String[] vals, String[] labels, String cur) {
+        int i = idx(vals, cur);
+        return i >= 0 ? labels[i] : (cur == null || cur.isEmpty() ? "(brak)" : cur);
+    }
+
+    static List<String> shortList(String[] a) {
+        List<String> l = new ArrayList<>();
+        for (String s : a) l.add(s.isEmpty() ? "(brak)" : s.replace("minecraft:", ""));
+        return l;
     }
 
     List<String> models() {
@@ -96,52 +140,7 @@ public class ItemsScreen extends EditorScreen {
         }
     }
 
-    // ===================== wiersze formularza =====================
-    static final int LW = 92;
-
-    int strRow(int x, int y, int w, String lab, Supplier<String> g, Consumer<String> s) {
-        add(new Lbl(x, y + 3, () -> lab, 0xFFAAAAAA));
-        add(new Str(x + LW, y, w - LW, 13, g, s));
-        return y + 16;
-    }
-
-    int numRow(int x, int y, int w, String lab, DoubleSupplier g, DoubleConsumer s, double step, boolean isInt) {
-        add(new Lbl(x, y + 3, () -> lab, 0xFFAAAAAA));
-        Num n = add(new Num(x + LW, y, w - LW, 13, g, s, step, 0xFF888888));
-        if (isInt) n.ints();
-        return y + 16;
-    }
-
-    int cycRow(int x, int y, int w, String lab, Supplier<String> text, Runnable nextAct) {
-        add(new Lbl(x, y + 3, () -> lab, 0xFFAAAAAA));
-        add(new Btn(x + LW, y, w - LW, 13, text, () -> {
-            nextAct.run();
-            needRebuild = true;
-        }, null));
-        return y + 16;
-    }
-
-    int numPair(int x, int y, int w, String l1, DoubleSupplier g1, DoubleConsumer s1, double st1,
-                String l2, DoubleSupplier g2, DoubleConsumer s2, double st2) {
-        int half = (w - 4) / 2, lw = 50;
-        add(new Lbl(x, y + 3, () -> l1, 0xFFAAAAAA));
-        add(new Num(x + lw, y, half - lw, 13, g1, s1, st1, 0xFF888888));
-        add(new Lbl(x + half + 4, y + 3, () -> l2, 0xFFAAAAAA));
-        add(new Num(x + half + 4 + lw, y, half - lw, 13, g2, s2, st2, 0xFF888888));
-        return y + 16;
-    }
-
-    int cycleStrRow(int x, int y, int w, String lab, Supplier<String> g, Consumer<String> s, String[] options) {
-        add(new Lbl(x, y + 3, () -> lab, 0xFFAAAAAA));
-        add(new Str(x + LW, y, w - LW - 18, 13, g, s));
-        add(new Btn(x + w - 16, y, 16, 13, () -> ">", () -> {
-            s.accept(next(g.get(), options));
-            needRebuild = true;
-        }, null));
-        return y + 16;
-    }
-
-    // ===================== podgląd opisu przedmiotu =====================
+    // ===================== widgety tego ekranu =====================
     class Tip extends W {
         final ItemDef d;
 
@@ -150,23 +149,164 @@ public class ItemsScreen extends EditorScreen {
             this.y = y;
             this.w = w;
             this.d = d;
-            this.h = 10 * (2 + d.lore.size()) + 8;
+            this.h = 10 * (2 + d.lore.size()) + 10;
         }
 
         @Override
         void draw(DrawContext c, int mx, int my) {
-            c.fill(x, y, x + w, y + h, 0xF0100010);
-            c.fill(x, y, x + w, y + 1, 0xFF5000A0);
-            c.fill(x, y + h - 1, x + w, y + h, 0xFF5000A0);
-            c.fill(x, y, x + 1, y + h, 0xFF5000A0);
-            c.fill(x + w - 1, y, x + w, y + h, 0xFF5000A0);
-            c.drawText(textRenderer, Text.literal(d.name.replace('&', '§')), x + 6, y + 5, 0xFFFFFFFF, false);
-            for (int i = 0; i < d.lore.size(); i++) {
-                c.drawText(textRenderer, Text.literal(d.lore.get(i).replace('&', '§')), x + 6, y + 5 + 10 * (i + 1), 0xFFAA00AA, false);
-            }
+            Ui.rrect(c, x, y, w, h, 4, 0xFF5000A0);
+            Ui.rrect(c, x + 1, y + 1, w - 2, h - 2, 3, 0xF0100010);
+            c.drawText(textRenderer, Text.literal(d.name.replace('&', '§')), x + 8, y + 7, 0xFFFFFFFF, false);
+            for (int i = 0; i < d.lore.size(); i++)
+                c.drawText(textRenderer, Text.literal(d.lore.get(i).replace('&', '§')), x + 8, y + 7 + 10 * (i + 1), 0xFFAA00AA, false);
             String info = d.base.replace("minecraft:", "") + "  |  model: " + (d.model.isEmpty() ? "-" : d.model) + "  |  CMD " + d.cmd;
-            c.drawText(textRenderer, textRenderer.trimToWidth(info, w - 12), x + 6, y + 5 + 10 * (d.lore.size() + 1), 0xFF777788, false);
+            c.drawText(textRenderer, textRenderer.trimToWidth(info, w - 16), x + 8, y + 7 + 10 * (d.lore.size() + 1), 0xFF777788, false);
         }
+    }
+
+    class ItemCard extends W {
+        final int i;
+
+        ItemCard(int x, int y, int w, int i) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = 32;
+            this.i = i;
+        }
+
+        @Override
+        void draw(DrawContext c, int mx, int my) {
+            if (i >= ItemStore.defs.size()) return;
+            ItemDef d = ItemStore.defs.get(i);
+            boolean sel = i == selDef, hov = in(mx, my);
+            Ui.rrect(c, x, y + 1, w, h, 4, 0x55000000);
+            Ui.rrect(c, x, y, w, h, 4, sel ? Ui.ACC : hov ? 0xFF3B4258 : Ui.LINE);
+            Ui.rrect(c, x + 1, y + 1, w - 2, h - 2, 3, sel ? 0xFF262244 : hov ? Ui.CARD2 : Ui.CARD);
+            int ri = Math.max(0, idx(RAR, d.rarity));
+            Ui.rrect(c, x + 6, y + 7, 18, 18, 4, RAR_COL[ri]);
+            String ini = strip(d.name).isEmpty() ? "?" : strip(d.name).substring(0, 1).toUpperCase(Locale.ROOT);
+            c.drawText(textRenderer, ini, x + 15 - textRenderer.getWidth(ini) / 2, y + 12, 0xFF101018, false);
+            c.drawText(textRenderer, Text.literal(textRenderer.trimToWidth(d.name.replace('&', '§'), w - 36)), x + 30, y + 7, 0xFFFFFFFF, false);
+            String sub = d.base.replace("minecraft:", "") + " | #" + d.cmd + " | " + d.abilities.size() + " um.";
+            c.drawText(textRenderer, textRenderer.trimToWidth(sub, w - 36), x + 30, y + 19, Ui.SUB, false);
+        }
+
+        @Override
+        boolean click(int mx, int my, int b) {
+            selDef = i;
+            selAb = 0;
+            lineSel = -1;
+            needRebuild = true;
+            return true;
+        }
+    }
+
+    class Chip extends W {
+        final String code;
+        final int col;
+        final Runnable act;
+
+        Chip(int x, int y, String code, int col, Runnable act) {
+            this.x = x;
+            this.y = y;
+            this.w = 16;
+            this.h = 16;
+            this.code = code;
+            this.col = col;
+            this.act = act;
+        }
+
+        @Override
+        void draw(DrawContext c, int mx, int my) {
+            boolean hov = in(mx, my);
+            Ui.rrect(c, x, y, w, h, 3, hov ? 0xFFFFFFFF : Ui.LINE);
+            Ui.rrect(c, x + 1, y + 1, w - 2, h - 2, 2, col == 0 ? Ui.CARD2 : col);
+            int lum = col == 0 ? 0xFFFFFFFF : (((col >> 16 & 255) + (col >> 8 & 255) + (col & 255)) > 330 ? 0xFF101018 : 0xFFFFFFFF);
+            c.drawText(textRenderer, code, x + 8 - textRenderer.getWidth(code) / 2, y + 4, lum, false);
+        }
+
+        @Override
+        boolean click(int mx, int my, int b) {
+            act.run();
+            return true;
+        }
+    }
+
+    class CmdText extends W {
+        final Supplier<String> s;
+
+        CmdText(int x, int y, int w, Supplier<String> s) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = 16;
+            this.s = s;
+        }
+
+        @Override
+        void draw(DrawContext c, int mx, int my) {
+            Ui.field(c, x, y, w, h, false, false, 0);
+            c.drawText(textRenderer, textRenderer.trimToWidth(s.get(), w - 10), x + 5, y + 4, Ui.SUB, false);
+        }
+    }
+
+    // ===================== rzędy formularza =====================
+    int begin(int x, int y, int w, String title) {
+        cx = x;
+        cw = w;
+        cardTop = y;
+        card = add(new CardBg(x, y, w));
+        add(new Sec(x + 10, y + 7, w - 20, title));
+        return y + 24;
+    }
+
+    int end(int y) {
+        card.h = y - cardTop + 4;
+        return cardTop + card.h + 8;
+    }
+
+    int lw() {
+        return Math.max(84, (cw - 20) * 40 / 100);
+    }
+
+    int rStr(int y, String lab, Supplier<String> g, Consumer<String> s) {
+        add(new Lbl(cx + 10, y + 4, () -> lab, Ui.SUB));
+        add(new Str(cx + 10 + lw(), y, cw - 20 - lw(), 16, g, s));
+        return y + 22;
+    }
+
+    int rStep(int y, String lab, DoubleSupplier g, DoubleConsumer s, double step, boolean isInt) {
+        add(new Lbl(cx + 10, y + 4, () -> lab, Ui.SUB));
+        Stepper st = add(new Stepper(cx + 10 + lw(), y, cw - 20 - lw(), 16, g, s, step));
+        if (isInt) st.ints();
+        return y + 22;
+    }
+
+    int rDrop(int y, String lab, Supplier<String> text, Supplier<List<String>> opts, IntConsumer pick) {
+        add(new Lbl(cx + 10, y + 4, () -> lab, Ui.SUB));
+        add(new Dropdown(cx + 10 + lw(), y, cw - 20 - lw(), 16, text, opts, pick));
+        return y + 22;
+    }
+
+    int rVals(int y, String lab, String[] vals, String[] labels, Supplier<String> g, Consumer<String> s) {
+        return rDrop(y, lab, () -> label(vals, labels, g.get()), () -> Arrays.asList(labels), i -> {
+            s.accept(vals[i]);
+            needRebuild = true;
+        });
+    }
+
+    int rTog(int y, String lab, BooleanSupplier g, Consumer<Boolean> s) {
+        add(new Toggle(cx + 10, y, cw - 20, 16, lab, g, v -> {
+            s.accept(v);
+            needRebuild = true;
+        }));
+        return y + 22;
+    }
+
+    int rInfo(int y, String text) {
+        add(new Lbl(cx + 10, y + 2, () -> text, 0xFF6F7690));
+        return y + 14;
     }
 
     // ===================== budowa ekranu =====================
@@ -176,85 +316,92 @@ public class ItemsScreen extends EditorScreen {
         ws.clear();
         active = null;
         focus = null;
+        popL = null;
         ItemStore.ensure();
-        int x = 4;
-        add(new Lbl(x, 6, () -> "Przedmioty", 0xFFFFD36B));
-        x += 70;
-        String[] names = {"Edytor modeli", "Zapisz", "Eksport + włącz paczkę", "/bbgive", "/give", "Połóż: display", "Połóż: item"};
+
+        // --- pasek górny (stały)
+        int x = 6;
+        add(new Lbl(x, 6, () -> "PRZEDMIOTY", Ui.ACC2));
+        x += 74;
+        String[] names = {"Edytor modeli", "Zapisz", "Eksport + włącz paczkę"};
         Runnable[] acts = {
                 () -> client.setScreen(new EditorScreen()),
                 () -> {
                     ItemStore.save();
                     toast("Zapisano items.json");
                 },
-                () -> exportAndEnable(false),
-                () -> {
-                    ItemDef d = def();
-                    if (d != null) copy("/bbgive " + d.id);
-                },
-                () -> {
-                    ItemDef d = def();
-                    if (d != null) copy(ItemStore.giveCmd(d));
-                },
-                () -> {
-                    ItemDef d = def();
-                    if (d != null) copy(ItemStore.displayCmd(d));
-                },
-                () -> {
-                    ItemDef d = def();
-                    if (d != null) copy(ItemStore.groundItemCmd(d));
-                }};
+                () -> exportAndEnable(false)};
         for (int i = 0; i < names.length; i++) {
             final String lab = names[i];
-            int bw = textRenderer.getWidth(lab) + 12;
-            add(new Btn(x, 3, bw, 14, () -> lab, acts[i], null));
-            x += bw + 2;
+            int bw = textRenderer.getWidth(lab) + 14;
+            add(new Btn(x, 3, bw, 14, () -> lab, acts[i], null).style(i == 2 ? 2 : 0));
+            x += bw + 3;
         }
-        add(new Btn(width - 20, 3, 16, 14, () -> "X", this::close, null));
+        add(new Btn(width - 76, 3, 52, 14, () -> vkb ? "Klaw: ON" : "Klaw: OFF", () -> vkb = !vkb, () -> vkb));
+        add(new Btn(width - 20, 3, 16, 14, () -> "X", this::close, null).style(3));
 
-        leftList();
-        int colMx = 160;
-        int colMw = (width - 168) / 2 - 4;
-        colRx = colMx + colMw + 8;
-        middle(colMx, colMw);
-        right(colRx, width - colRx - 4);
-    }
+        // --- lewy panel: przyciski (stałe)
+        int sx = sideX(), sw = sideW();
+        int b3 = (sw - 4) / 3;
+        add(new Btn(sx, TOP + 6, b3, 18, () -> "+ Nowy", this::newDef, null).style(2));
+        add(new Btn(sx + b3 + 2, TOP + 6, b3, 18, () -> "Kopiuj", this::copyDef, null));
+        add(new Btn(sx + 2 * (b3 + 2), TOP + 6, b3, 18, () -> "Usuń", this::delDef, null).style(3));
 
-    @Override
-    public void render(DrawContext c, int mx, int my, float delta) {
-        if (needRebuild) rebuild();
-        c.fill(0, 0, width, height, 0xFF1E1E24);
-        c.fill(0, 0, width, TOP, 0xFF14141A);
-        c.fill(0, TOP, 156, height, 0xFF1A1A20);
-        c.fill(colRx - 4, TOP, width, height, 0xFF1A1A20);
-        for (W w : ws) w.draw(c, mx, my);
-        drawToast(c);
-    }
-
-    // ===================== lewa kolumna: lista przedmiotów =====================
-    void leftList() {
-        int x = 4, w = 150, y = TOP + 4;
-        add(new Btn(x, y, 48, 14, () -> "+ Nowy", this::newDef, null));
-        add(new Btn(x + 50, y, 48, 14, () -> "Kopiuj", this::copyDef, null));
-        add(new Btn(x + 100, y, 48, 14, () -> "Usuń", this::delDef, null));
-        y += 18;
-        int vis = Math.max(1, (height - y - 6) / 14);
-        listScroll = clampI(listScroll, 0, Math.max(0, ItemStore.defs.size() - vis));
-        for (int i = listScroll; i < Math.min(ItemStore.defs.size(), listScroll + vis); i++) {
+        // --- zakładki (stałe)
+        int tx = contX();
+        int tw = Math.min(110, (contW() - 4) / TABS.length);
+        for (int i = 0; i < TABS.length; i++) {
             final int ii = i;
-            add(new Btn(x, y + (i - listScroll) * 14, w, 13, () -> {
-                if (ii >= ItemStore.defs.size()) return "";
-                ItemDef d = ItemStore.defs.get(ii);
-                return strip(d.name) + "  #" + d.cmd;
-            }, () -> {
-                selDef = ii;
-                selAb = 0;
-                abScroll = 0;
+            add(new Btn(tx + i * (tw + 2), TOP + 6, tw, 18, () -> TABS[ii], () -> {
+                tab = ii;
+                contScroll = 0;
                 needRebuild = true;
-            }, () -> selDef == ii));
+            }, () -> tab == ii).style(1));
         }
+
+        // --- lista przedmiotów (przewijana)
+        sideFrom = ws.size();
+        int y = regTop() + 2;
+        for (int i = 0; i < ItemStore.defs.size(); i++) {
+            add(new ItemCard(sx, y, sw, i));
+            y += 36;
+        }
+        sideH = y - regTop() + 6;
+
+        // --- zawartość (przewijana)
+        contentFrom = ws.size();
+        ItemDef d = def();
+        int top = regTop() + 2;
+        if (d == null) {
+            cx = contX();
+            cw = contW();
+            cardTop = top;
+            card = add(new CardBg(cx, top, cw));
+            add(new Sec(cx + 10, top + 7, cw - 20, "Brak przedmiotów"));
+            add(new Lbl(cx + 10, top + 28, () -> "Kliknij \"+ Nowy\" po lewej, aby dodać pierwszy przedmiot.", Ui.SUB));
+            card.h = 48;
+            contentH = 60;
+        } else {
+            int ye;
+            switch (tab) {
+                case 0: ye = tabGeneral(contX(), top, contW(), d); break;
+                case 1: ye = tabLore(contX(), top, contW(), d); break;
+                case 2: ye = tabStats(contX(), top, contW(), d); break;
+                case 3: ye = tabAbilities(contX(), top, contW(), d); break;
+                default: ye = tabCommands(contX(), top, contW(), d); break;
+            }
+            contentH = ye - regTop() + 6;
+        }
+        contentH += 130; // miejsce na klawiaturę ekranową
+        clampScroll();
     }
 
+    void clampScroll() {
+        contScroll = clampI(contScroll, 0, Math.max(0, contentH - (regBottom() - regTop())));
+        sideScroll = clampI(sideScroll, 0, Math.max(0, sideH - (regBottom() - regTop())));
+    }
+
+    // ===================== lewa kolumna: operacje =====================
     void newDef() {
         ItemDef d = new ItemDef();
         d.id = uniqueId("item", null);
@@ -263,6 +410,7 @@ public class ItemsScreen extends EditorScreen {
         ItemStore.defs.add(d);
         selDef = ItemStore.defs.size() - 1;
         selAb = 0;
+        lineSel = -1;
         needRebuild = true;
     }
 
@@ -286,143 +434,197 @@ public class ItemsScreen extends EditorScreen {
         needRebuild = true;
     }
 
-    // ===================== środkowa kolumna: właściwości przedmiotu =====================
-    void middle(int x, int w) {
-        final ItemDef d = def();
-        int y = TOP + 4;
-        if (d == null) {
-            add(new Lbl(x, y, () -> "Kliknij \"+ Nowy\" po lewej, aby dodać przedmiot.", 0xFFAAAAAA));
-            return;
-        }
+    // ===================== zakładka: Ogólne =====================
+    int tabGeneral(int x, int y, int w, ItemDef d) {
         Tip tip = add(new Tip(x, y, w, d));
-        y += tip.h + 6;
-        y = strRow(x, y, w, "ID (komenda)", () -> d.id, v -> d.id = uniqueId(v, d));
-        y = strRow(x, y, w, "Nazwa", () -> d.name, v -> d.name = v);
-        add(new Lbl(x, y, () -> "Kolory: &a &b &c &e &6 &d &f &7 | &l pogrubienie", 0xFF777788));
-        y += 13;
-        y = cycleStrRow(x, y, w, "Item bazowy", () -> d.base, v -> d.base = v.contains(":") ? v : "minecraft:" + v, BASES);
-        y = cycRow(x, y, w, "Model", () -> d.model.isEmpty() ? "(brak - zapisz model w edytorze)" : d.model, () -> {
+        y += tip.h + 8;
+        y = begin(x, y, w, "Podstawy");
+        y = rStr(y, "ID (komenda)", () -> d.id, v -> d.id = uniqueId(v, d));
+        y = rStr(y, "Nazwa", () -> d.name, v -> d.name = v);
+        y = rDrop(y, "Item bazowy", () -> d.base.replace("minecraft:", ""), () -> shortList(BASES), i -> d.base = BASES[i]);
+        y = rStr(y, "...lub wpisz id", () -> d.base, v -> d.base = v.contains(":") ? v : "minecraft:" + v);
+        y = rDrop(y, "Model 3D", () -> d.model.isEmpty() ? "(brak - zapisz model w edytorze)" : d.model, () -> {
+            List<String> l = new ArrayList<>();
+            l.add("(brak)");
+            l.addAll(models());
+            return l;
+        }, i -> {
             List<String> l = new ArrayList<>();
             l.add("");
             l.addAll(models());
-            int i = l.indexOf(d.model);
-            d.model = l.get((i + 1) % l.size());
+            d.model = l.get(i);
         });
-        y = numRow(x, y, w, "CustomModelData", () -> d.cmd, v -> d.cmd = (int) v, 1, true);
-        add(new Lbl(x, y + 3, () -> "Lore (opis)", 0xFFAAAAAA));
-        add(new Btn(x + LW, y, w - LW, 13, () -> "+ dodaj linię", () -> {
-            d.lore.add("&7Nowa linia");
-            needRebuild = true;
-        }, null));
-        y += 16;
-        int maxLines = Math.max(1, (height - y - 6) / 15);
-        for (int i = 0; i < Math.min(d.lore.size(), maxLines); i++) {
-            final int ii = i;
-            add(new Str(x, y, w - 18, 13, () -> ii < d.lore.size() ? d.lore.get(ii) : "", v -> {
-                if (ii < d.lore.size()) d.lore.set(ii, v);
-            }));
-            add(new Btn(x + w - 16, y, 16, 13, () -> "x", () -> {
-                if (ii < d.lore.size()) d.lore.remove(ii);
-                needRebuild = true;
-            }, null));
-            y += 15;
-        }
+        y = rStep(y, "CustomModelData", () -> d.cmd, v -> d.cmd = (int) v, 1, true);
+        y = rInfo(y, "Ten sam item bazowy + inny CMD = inny model.");
+        y = end(y);
+        y = begin(x, y, w, "Wygląd i wytrzymałość");
+        y = rVals(y, "Rzadkość (kolor nazwy)", RAR, RAR_PL, () -> d.rarity, v -> d.rarity = v);
+        y = rTog(y, "Połysk (jak zaklęty)", () -> d.glint, v -> d.glint = v);
+        y = rStep(y, "Maks. stack (0 = domyślny)", () -> d.maxStack, v -> d.maxStack = (int) clampD(v, 0, 99), 1, true);
+        y = rStep(y, "Wytrzymałość (0 = brak)", () -> d.durability, v -> d.durability = (int) Math.max(0, v), 10, true);
+        y = rTog(y, "Niezniszczalny", () -> d.unbreakable, v -> d.unbreakable = v);
+        y = rTog(y, "Odporny na ogień i lawę", () -> d.fireproof, v -> d.fireproof = v);
+        return end(y);
     }
 
-    // ===================== prawa kolumna: umiejętności =====================
-    void right(int x, int w) {
-        final ItemDef d = def();
-        int y = TOP + 4;
-        if (d == null) return;
-        add(new Lbl(x, y + 3, () -> "Umiejętności", 0xFFFFD36B));
-        y += 16;
-        int b3 = (w - 4) / 3;
-        add(new Btn(x, y, b3, 13, () -> "+ Dodaj", () -> {
-            d.abilities.add(new Ability());
-            selAb = d.abilities.size() - 1;
-            needRebuild = true;
-        }, null));
-        add(new Btn(x + b3 + 2, y, b3, 13, () -> "+ Kula wodna", () -> {
-            d.abilities.add(waterBall());
-            selAb = d.abilities.size() - 1;
-            needRebuild = true;
-        }, null));
-        add(new Btn(x + 2 * (b3 + 2), y, b3, 13, () -> "Usuń", () -> {
-            Ability a = ab();
-            if (a != null) {
-                d.abilities.remove(a);
-                selAb = 0;
-                needRebuild = true;
-            }
-        }, null));
-        y += 16;
-        int vis = 5;
-        abScroll = clampI(abScroll, 0, Math.max(0, d.abilities.size() - vis));
-        for (int i = abScroll; i < Math.min(d.abilities.size(), abScroll + vis); i++) {
+    // ===================== zakładka: Opis =====================
+    void appendCode(ItemDef d, String code) {
+        if (lineSel < 0 || lineSel >= d.lore.size()) d.name = d.name + "&" + code;
+        else d.lore.set(lineSel, d.lore.get(lineSel) + "&" + code);
+    }
+
+    int tabLore(int x, int y, int w, ItemDef d) {
+        Tip tip = add(new Tip(x, y, w, d));
+        y += tip.h + 8;
+        y = begin(x, y, w, "Kolory i style (dopisuje do zaznaczonej linii)");
+        int px = cx + 10;
+        for (int i = 0; i < CODES.length; i++) {
+            final String code = CODES[i];
+            int col = i;
+            add(new Chip(px + i * 18, y, code, CODE_COL[i], () -> appendCode(d, code)));
+        }
+        y += 20;
+        for (int i = 0; i < FMT.length; i++) {
+            final String code = FMT[i];
+            add(new Chip(px + i * 18, y, code, 0, () -> appendCode(d, code)));
+        }
+        y += 22;
+        y = end(y);
+        y = begin(x, y, w, "Linie opisu (kliknij strzałkę, aby zaznaczyć)");
+        final int fw = cw - 20;
+        add(new Btn(cx + 10, y, 18, 16, () -> ">", () -> lineSel = -1, () -> lineSel < 0));
+        add(new Str(cx + 32, y, fw - 22, 16, () -> d.name, v -> d.name = v));
+        y += 22;
+        for (int i = 0; i < d.lore.size(); i++) {
             final int ii = i;
-            add(new Btn(x, y, w, 13, () -> {
-                if (ii >= d.abilities.size()) return "";
-                Ability a = d.abilities.get(ii);
-                return (ii + 1) + ". " + strip(a.name) + "  [" + TRIG[clampI(a.trigger, 0, 2)] + "]";
-            }, () -> {
-                selAb = ii;
+            add(new Btn(cx + 10, y, 18, 16, () -> ">", () -> lineSel = ii, () -> lineSel == ii));
+            add(new Str(cx + 32, y, fw - 22 - 22, 16, () -> ii < d.lore.size() ? d.lore.get(ii) : "", v -> {
+                if (ii < d.lore.size()) d.lore.set(ii, v);
+            }));
+            add(new Btn(cx + 10 + fw - 18, y, 18, 16, () -> "x", () -> {
+                if (ii < d.lore.size()) d.lore.remove(ii);
+                lineSel = -1;
                 needRebuild = true;
-            }, () -> selAb == ii));
-            y += 14;
+            }, null).style(3));
+            y += 22;
         }
-        if (d.abilities.isEmpty()) {
-            add(new Lbl(x, y + 2, () -> "Brak umiejętności. Dodaj przyciskiem wyżej.", 0xFF777788));
-            return;
+        int hw = (fw - 4) / 2;
+        add(new Btn(cx + 10, y, hw, 16, () -> "+ Dodaj linię", () -> {
+            d.lore.add("&7Nowa linia");
+            lineSel = d.lore.size() - 1;
+            needRebuild = true;
+        }, null).style(2));
+        add(new Btn(cx + 10 + hw + 4, y, hw, 16, () -> "+ Pusta linia", () -> {
+            d.lore.add(" ");
+            needRebuild = true;
+        }, null));
+        y += 22;
+        return end(y);
+    }
+
+    // ===================== zakładka: Statystyki =====================
+    int tabStats(int x, int y, int w, ItemDef d) {
+        y = begin(x, y, w, "Atrybuty (gdy trzymasz w ręce)");
+        y = rStep(y, "Obrażenia (+)", () -> d.attackDamage, v -> d.attackDamage = v, 0.5, false);
+        y = rStep(y, "Szybkość ataku (+/-)", () -> d.attackSpeed, v -> d.attackSpeed = v, 0.1, false);
+        y = rStep(y, "Szybkość ruchu (%)", () -> d.moveSpeed, v -> d.moveSpeed = v, 5, false);
+        y = rStep(y, "Maks. zdrowie (+)", () -> d.maxHealth, v -> d.maxHealth = v, 1, false);
+        y = rStep(y, "Pancerz (+)", () -> d.armor, v -> d.armor = v, 1, false);
+        y = rInfo(y, "0 = bez zmian. Podstawowa szybkość ataku gracza to 4.");
+        y = end(y);
+        y = begin(x, y, w, "Jedzenie");
+        y = rTog(y, "Można zjeść / wypić", () -> d.food, v -> d.food = v);
+        if (d.food) {
+            y = rStep(y, "Głód (nutrition)", () -> d.nutrition, v -> d.nutrition = (int) clampD(v, 0, 20), 1, true);
+            y = rStep(y, "Nasycenie", () -> d.saturation, v -> d.saturation = Math.max(0, v), 0.5, false);
+            y = rStep(y, "Czas jedzenia (s)", () -> d.eatSeconds, v -> d.eatSeconds = Math.max(0.1, v), 0.1, false);
+            y = rTog(y, "Zawsze można zjeść", () -> d.alwaysEat, v -> d.alwaysEat = v);
         }
-        y += 6;
-        final Ability a = ab();
-        y = strRow(x, y, w, "Nazwa", () -> a.name, v -> a.name = v);
-        y = cycRow(x, y, w, "Wyzwalacz", () -> TRIG[clampI(a.trigger, 0, 2)], () -> a.trigger = (a.trigger + 1) % 3);
-        y = numRow(x, y, w, "Odnowienie (s)", () -> a.cooldown, v -> a.cooldown = Math.max(0, v), 0.5, false);
-        y = cycRow(x, y, w, "Typ", () -> label(TYPES, TYPE_PL, a.type), () -> a.type = next(a.type, TYPES));
-        switch (a.type) {
-            case "PROJECTILE":
-                y = cycRow(x, y, w, "Początek", () -> label(ORIG, ORIG_PL, a.origin), () -> a.origin = next(a.origin, ORIG));
-                y = cycRow(x, y, w, "Cel", () -> label(TARG, TARG_PL, a.target), () -> a.target = next(a.target, TARG));
-                y = cycleStrRow(x, y, w, "Cząstka", () -> a.particle, v -> a.particle = v, PARTS);
-                y = numPair(x, y, w, "Obrażenia", () -> a.damage, v -> a.damage = v, 0.5,
-                        "Prędkość", () -> a.speed, v -> a.speed = v, 0.1);
-                y = numPair(x, y, w, "Zasięg", () -> a.range, v -> a.range = v, 1,
-                        "Promień", () -> a.hitRadius, v -> a.hitRadius = v, 0.1);
-                y = numPair(x, y, w, "Grawitacja", () -> a.gravity, v -> a.gravity = v, 0.01,
-                        "Cząstek", () -> a.count, v -> a.count = (int) v, 1);
-                y = numPair(x, y, w, "Plama (s)", () -> a.puddleSec, v -> a.puddleSec = v, 0.5,
-                        "Plama r", () -> a.puddleRadius, v -> a.puddleRadius = v, 0.5);
-                y = numRow(x, y, w, "Plama obr./s", () -> a.puddleDmg, v -> a.puddleDmg = v, 0.5, false);
+        return end(y);
+    }
+
+    // ===================== zakładka: Umiejętności =====================
+    Ability preset(int i) {
+        Ability a = new Ability();
+        switch (i) {
+            case 0:
+                return waterBall();
+            case 1:
+                a.name = "Kula ognia";
+                a.particle = "flame";
+                a.speed = 1.2;
+                a.range = 40;
+                a.damage = 5;
+                a.explosion = 2;
+                a.hitFire = 5;
+                a.cooldown = 4;
+                a.sound = "minecraft:entity.blaze.shoot";
                 break;
-            case "DASH":
-                y = numRow(x, y, w, "Siła", () -> a.power, v -> a.power = v, 0.1, false);
-                y = cycleStrRow(x, y, w, "Cząstka", () -> a.particle, v -> a.particle = v, PARTS);
+            case 2:
+                a.name = "Piorun";
+                a.type = "LIGHTNING";
+                a.range = 40;
+                a.cooldown = 8;
                 break;
-            case "HEAL":
-                y = numRow(x, y, w, "Leczenie (HP)", () -> a.amount, v -> a.amount = v, 0.5, false);
+            case 3:
+                a.name = "Teleport";
+                a.type = "TELEPORT";
+                a.range = 15;
+                a.cooldown = 6;
+                a.particle = "portal";
+                a.sound = "minecraft:entity.enderman.teleport";
                 break;
-            case "POTION":
-                y = cycRow(x, y, w, "Cel", () -> "SELF".equals(a.target) ? "W siebie" : "Najbliższy wróg",
-                        () -> a.target = "SELF".equals(a.target) ? "ENEMY" : "SELF");
-                y = cycleStrRow(x, y, w, "Efekt", () -> a.effect, v -> a.effect = v, EFFECTS);
-                y = numPair(x, y, w, "Sekundy", () -> a.seconds, v -> a.seconds = (int) v, 1,
-                        "Poziom", () -> a.amplifier, v -> a.amplifier = (int) v, 1);
-                y = numRow(x, y, w, "Zasięg celu", () -> a.range, v -> a.range = v, 1, false);
+            case 4:
+                a.name = "Doskok";
+                a.type = "DASH";
+                a.power = 1.6;
+                a.cooldown = 3;
+                a.particle = "cloud";
                 break;
-            case "AOE":
-                y = numPair(x, y, w, "Obrażenia", () -> a.damage, v -> a.damage = v, 0.5,
-                        "Zasięg", () -> a.range, v -> a.range = v, 0.5);
-                y = numRow(x, y, w, "Odrzut", () -> a.power, v -> a.power = v, 0.1, false);
-                y = cycleStrRow(x, y, w, "Cząstka", () -> a.particle, v -> a.particle = v, PARTS);
+            case 5:
+                a.name = "Leczenie";
+                a.type = "HEAL";
+                a.amount = 6;
+                a.cooldown = 15;
+                a.sound = "minecraft:entity.player.levelup";
+                break;
+            case 6:
+                a.name = "Fala uderzeniowa";
+                a.type = "AOE";
+                a.trigger = 1;
+                a.damage = 6;
+                a.range = 5;
+                a.power = 1.5;
+                a.particle = "cloud";
+                a.cooldown = 8;
+                a.sound = "minecraft:entity.generic.explode";
+                break;
+            case 7:
+                a.name = "Podpalenie";
+                a.type = "IGNITE";
+                a.trigger = 3;
+                a.seconds = 5;
+                a.cooldown = 0;
+                break;
+            case 8:
+                a.name = "Kradzież życia";
+                a.type = "LIFESTEAL";
+                a.trigger = 3;
+                a.amount = 2;
+                a.cooldown = 1;
                 break;
             default:
-                y = strRow(x, y, w, "Komenda", () -> a.command, v -> a.command = v);
-                add(new Lbl(x, y, () -> "Wykonuje się jako gracz (@s, ~ ~ ~), np. summon / effect", 0xFF777788));
-                y += 13;
+                a.name = "Pasywna szybkość";
+                a.type = "POTION";
+                a.trigger = 4;
+                a.target = "SELF";
+                a.effect = "speed";
+                a.seconds = 2;
+                a.amplifier = 1;
+                a.cooldown = 0.5;
                 break;
         }
-        y = strRow(x, y, w, "Dźwięk (id)", () -> a.sound, v -> a.sound = v);
+        return a;
     }
 
     static Ability waterBall() {
@@ -446,29 +648,286 @@ public class ItemsScreen extends EditorScreen {
         return a;
     }
 
+    int tabAbilities(int x, int y, int w, ItemDef d) {
+        boolean two = w >= 520;
+        int aw = two ? 176 : w, bx = two ? x + aw + 8 : x, bw = two ? w - aw - 8 : w;
+        int ya = begin(x, y, aw, "Lista umiejętności");
+        for (int i = 0; i < d.abilities.size(); i++) {
+            final int ii = i;
+            add(new Btn(cx + 8, ya, aw - 16, 18, () -> {
+                if (ii >= d.abilities.size()) return "";
+                Ability a = d.abilities.get(ii);
+                return (ii + 1) + ". " + strip(a.name);
+            }, () -> {
+                selAb = ii;
+                needRebuild = true;
+            }, () -> selAb == ii));
+            ya += 21;
+        }
+        if (d.abilities.isEmpty()) ya = rInfo(ya, "Brak. Dodaj poniżej.");
+        ya += 2;
+        add(new Btn(cx + 8, ya, aw - 16, 18, () -> "+ Pusta umiejętność", () -> {
+            d.abilities.add(new Ability());
+            selAb = d.abilities.size() - 1;
+            needRebuild = true;
+        }, null).style(2));
+        ya += 22;
+        add(new Dropdown(cx + 8, ya, aw - 16, 18, () -> "+ Dodaj z szablonu...", () -> Arrays.asList(PRESET_NAMES), i -> {
+            d.abilities.add(preset(i));
+            selAb = d.abilities.size() - 1;
+            needRebuild = true;
+        }));
+        ya += 22;
+        add(new Btn(cx + 8, ya, aw - 16, 18, () -> "Usuń zaznaczoną", () -> {
+            Ability a = ab();
+            if (a != null) {
+                d.abilities.remove(a);
+                selAb = 0;
+                needRebuild = true;
+            }
+        }, null).style(3));
+        ya += 22;
+        ya = end(ya);
+
+        int yb = two ? y : ya;
+        final Ability a = ab();
+        if (a == null) {
+            int t = begin(bx, yb, bw, "Edytor umiejętności");
+            t = rInfo(t, "Wybierz lub dodaj umiejętność.");
+            yb = end(t);
+            return Math.max(ya, yb);
+        }
+        yb = begin(bx, yb, bw, "Podstawy");
+        yb = rStr(yb, "Nazwa", () -> a.name, v -> a.name = v);
+        yb = rVals(yb, "Wyzwalacz", new String[]{"0", "1", "2", "3", "4"}, TRIG_PL, () -> String.valueOf(a.trigger),
+                v -> a.trigger = Integer.parseInt(v));
+        yb = rVals(yb, "Typ", TYPES, TYPE_PL, () -> a.type, v -> a.type = v);
+        yb = rStep(yb, a.trigger == 4 ? "Co ile s" : "Odnowienie (s)", () -> a.cooldown, v -> a.cooldown = Math.max(0, v), 0.5, false);
+        yb = rDrop(yb, "Dźwięk", () -> a.sound.isEmpty() ? "(brak)" : a.sound.replace("minecraft:", ""),
+                () -> shortList(SOUNDS), i -> a.sound = SOUNDS[i]);
+        yb = end(yb);
+        yb = begin(bx, yb, bw, "Koszt użycia");
+        yb = rStep(yb, "Głód (wyczerpanie)", () -> a.hunger, v -> a.hunger = Math.max(0, v), 0.5, false);
+        yb = rTog(yb, "Zużywa przedmiot (-1 szt.)", () -> a.consume, v -> a.consume = v);
+        yb = end(yb);
+        yb = typeCards(bx, yb, bw, a);
+        return Math.max(ya, yb);
+    }
+
+    int particleRow(int y, Ability a) {
+        return rDrop(y, "Cząstka", () -> a.particle, () -> Arrays.asList(PARTS), i -> a.particle = PARTS[i]);
+    }
+
+    int effectRow(int y, String lab, Supplier<String> g, Consumer<String> s, boolean allowNone) {
+        List<String> opts = new ArrayList<>();
+        if (allowNone) opts.add("(brak)");
+        opts.addAll(Arrays.asList(EFFECTS));
+        return rDrop(y, lab, () -> g.get().isEmpty() ? "(brak)" : g.get(), () -> opts, i -> {
+            if (allowNone) s.accept(i == 0 ? "" : EFFECTS[i - 1]);
+            else s.accept(EFFECTS[i]);
+        });
+    }
+
+    int typeCards(int x, int y, int w, Ability a) {
+        switch (a.type) {
+            case "PROJECTILE":
+                y = begin(x, y, w, "Pocisk: start i cel");
+                y = rVals(y, "Początek", ORIG, ORIG_PL, () -> a.origin, v -> a.origin = v);
+                y = rVals(y, "Cel", TARG, TARG_PL, () -> a.target, v -> a.target = v);
+                y = particleRow(y, a);
+                y = end(y);
+                y = begin(x, y, w, "Pocisk: statystyki");
+                y = rStep(y, "Obrażenia", () -> a.damage, v -> a.damage = v, 0.5, false);
+                y = rStep(y, "Prędkość", () -> a.speed, v -> a.speed = Math.max(0.05, v), 0.1, false);
+                y = rStep(y, "Zasięg (bloki)", () -> a.range, v -> a.range = Math.max(1, v), 1, false);
+                y = rStep(y, "Promień trafienia", () -> a.hitRadius, v -> a.hitRadius = Math.max(0.2, v), 0.1, false);
+                y = rStep(y, "Grawitacja", () -> a.gravity, v -> a.gravity = v, 0.01, false);
+                y = rStep(y, "Cząstek na tick", () -> a.count, v -> a.count = (int) clampD(v, 1, 30), 1, true);
+                y = rStep(y, "Liczba pocisków", () -> a.shots, v -> a.shots = (int) clampD(v, 1, 16), 1, true);
+                y = rStep(y, "Rozrzut (stopnie)", () -> a.spread, v -> a.spread = Math.max(0, v), 1, false);
+                y = end(y);
+                y = begin(x, y, w, "Po trafieniu");
+                y = rStep(y, "Wybuch (moc, 0 = brak)", () -> a.explosion, v -> a.explosion = Math.max(0, v), 0.5, false);
+                y = effectRow(y, "Efekt na celu", () -> a.hitEffect, v -> a.hitEffect = v, true);
+                y = rStep(y, "Czas efektu (s)", () -> a.hitEffectSec, v -> a.hitEffectSec = (int) Math.max(1, v), 1, true);
+                y = rStep(y, "Poziom efektu", () -> a.amplifier, v -> a.amplifier = (int) Math.max(0, v), 1, true);
+                y = rStep(y, "Podpalenie (s)", () -> a.hitFire, v -> a.hitFire = (int) Math.max(0, v), 1, true);
+                y = rStep(y, "Plama: czas (s)", () -> a.puddleSec, v -> a.puddleSec = Math.max(0, v), 0.5, false);
+                y = rStep(y, "Plama: promień", () -> a.puddleRadius, v -> a.puddleRadius = Math.max(0.5, v), 0.5, false);
+                y = rStep(y, "Plama: obrażenia/s", () -> a.puddleDmg, v -> a.puddleDmg = Math.max(0, v), 0.5, false);
+                y = rInfo(y, "Plama wsiąka: promień maleje do zera.");
+                return end(y);
+            case "DASH":
+                y = begin(x, y, w, "Doskok");
+                y = rStep(y, "Siła", () -> a.power, v -> a.power = v, 0.1, false);
+                y = particleRow(y, a);
+                return end(y);
+            case "TELEPORT":
+                y = begin(x, y, w, "Teleport");
+                y = rStep(y, "Zasięg (bloki)", () -> a.range, v -> a.range = Math.max(2, v), 1, false);
+                y = particleRow(y, a);
+                return end(y);
+            case "HEAL":
+            case "LIFESTEAL":
+                y = begin(x, y, w, a.type.equals("HEAL") ? "Leczenie" : "Kradzież życia");
+                y = rStep(y, "Ilość HP", () -> a.amount, v -> a.amount = v, 0.5, false);
+                return end(y);
+            case "POTION":
+                y = begin(x, y, w, "Efekt mikstury");
+                y = rVals(y, "Cel", TARG, TARG_PL, () -> a.target, v -> a.target = v);
+                y = effectRow(y, "Efekt", () -> a.effect, v -> a.effect = v, false);
+                y = rStep(y, "Czas (s)", () -> a.seconds, v -> a.seconds = (int) Math.max(1, v), 1, true);
+                y = rStep(y, "Poziom", () -> a.amplifier, v -> a.amplifier = (int) Math.max(0, v), 1, true);
+                y = rStep(y, "Zasięg celu", () -> a.range, v -> a.range = Math.max(1, v), 1, false);
+                return end(y);
+            case "AOE":
+                y = begin(x, y, w, "Obszar (AOE)");
+                y = rStep(y, "Obrażenia", () -> a.damage, v -> a.damage = v, 0.5, false);
+                y = rStep(y, "Zasięg", () -> a.range, v -> a.range = Math.max(1, v), 0.5, false);
+                y = rStep(y, "Odrzut", () -> a.power, v -> a.power = v, 0.1, false);
+                y = particleRow(y, a);
+                return end(y);
+            case "IGNITE":
+                y = begin(x, y, w, "Podpalenie celu");
+                y = rVals(y, "Cel", TARG, TARG_PL, () -> a.target, v -> a.target = v);
+                y = rStep(y, "Czas (s)", () -> a.seconds, v -> a.seconds = (int) Math.max(1, v), 1, true);
+                y = rStep(y, "Zasięg celu", () -> a.range, v -> a.range = Math.max(1, v), 1, false);
+                return end(y);
+            case "LAUNCH":
+                y = begin(x, y, w, "Podrzut celu");
+                y = rVals(y, "Cel", TARG, TARG_PL, () -> a.target, v -> a.target = v);
+                y = rStep(y, "Siła", () -> a.power, v -> a.power = v, 0.1, false);
+                y = rStep(y, "Zasięg celu", () -> a.range, v -> a.range = Math.max(1, v), 1, false);
+                return end(y);
+            case "LIGHTNING":
+                y = begin(x, y, w, "Piorun");
+                y = rVals(y, "Cel", TARG, TARG_PL, () -> a.target, v -> a.target = v);
+                y = rStep(y, "Zasięg", () -> a.range, v -> a.range = Math.max(2, v), 1, false);
+                return end(y);
+            case "SUMMON":
+                y = begin(x, y, w, "Przywołanie mobów");
+                y = rStr(y, "Mob (id)", () -> a.entity, v -> a.entity = v.contains(":") ? v : "minecraft:" + v);
+                y = rStep(y, "Liczba", () -> a.count, v -> a.count = (int) clampD(v, 1, 20), 1, true);
+                y = rStep(y, "Zasięg", () -> a.range, v -> a.range = Math.max(2, v), 1, false);
+                return end(y);
+            case "MESSAGE":
+                y = begin(x, y, w, "Wiadomość (nad paskiem)");
+                y = rStr(y, "Tekst", () -> a.text, v -> a.text = v);
+                return end(y);
+            default:
+                y = begin(x, y, w, "Komenda");
+                y = rStr(y, "Komenda", () -> a.command, v -> a.command = v);
+                y = rInfo(y, "Działa jak komenda gracza (@s, ~ ~ ~), np. summon.");
+                return end(y);
+        }
+    }
+
+    // ===================== zakładka: Komendy =====================
+    int cmdRow(int y, String lab, Supplier<String> cmd) {
+        add(new Lbl(cx + 10, y + 1, () -> lab, Ui.SUB));
+        y += 12;
+        int bw = 70;
+        add(new CmdText(cx + 10, y, cw - 20 - bw - 4, cmd));
+        add(new Btn(cx + cw - 10 - bw, y, bw, 16, () -> "Kopiuj", () -> copy(cmd.get()), null).style(2));
+        return y + 24;
+    }
+
+    int tabCommands(int x, int y, int w, ItemDef d) {
+        y = begin(x, y, w, "Komendy do skopiowania");
+        y = cmdRow(y, "Daj przedmiot (z modem)", () -> "/bbgive " + d.id);
+        y = cmdRow(y, "Daj przedmiot (czysta komenda /give)", () -> ItemStore.giveCmd(d));
+        y = cmdRow(y, "Połóż model w świecie (item_display)", () -> ItemStore.displayCmd(d));
+        y = cmdRow(y, "Połóż przedmiot na ziemi (do podniesienia)", () -> ItemStore.groundItemCmd(d));
+        y = end(y);
+        y = begin(x, y, w, "Paczka zasobów");
+        add(new Btn(cx + 10, y, cw - 20, 20, () -> "Eksport + włącz paczkę (odśwież modele)", () -> exportAndEnable(false), null).style(2));
+        y += 26;
+        add(new Btn(cx + 10, y, cw - 20, 20, () -> "Diagnoza paczki (co nie działa?)", this::diagnose, null));
+        y += 26;
+        y = rInfo(y, "Eksport sam zapisuje aktualny model z edytora.");
+        y = rInfo(y, "Folder: resourcepacks/BB_models (w folderze gry).");
+        return end(y);
+    }
+
+    // ===================== render =====================
+    @Override
+    public void render(DrawContext c, int mx, int my, float delta) {
+        if (needRebuild) rebuild();
+        c.fill(0, 0, width, height, Ui.BG);
+        c.fill(0, TOP, sideX() + sideW() + 6, height, Ui.PANEL);
+        c.fill(sideX() + sideW() + 5, TOP, sideX() + sideW() + 6, height, Ui.LINE);
+        Ui.header(c, width, TOP);
+
+        for (int i = 0; i < sideFrom; i++) ws.get(i).draw(c, mx, my);
+
+        drawRegion(c, mx, my, sideFrom, contentFrom, sideX() - 2, sideW() + 4, sideScroll);
+        drawRegion(c, mx, my, contentFrom, ws.size(), contX() - 2, contW() + 4, contScroll);
+
+        drawToast(c);
+        drawLayers(c, mx, my);
+    }
+
+    void drawRegion(DrawContext c, int mx, int my, int from, int to, int rx, int rw, int scroll) {
+        c.enableScissor(rx, regTop(), rx + rw, regBottom());
+        c.getMatrices().push();
+        c.getMatrices().translate(0f, (float) -scroll, 0f);
+        boolean inside = mx >= rx && mx < rx + rw && my >= regTop() && my < regBottom();
+        for (int i = from; i < to; i++) ws.get(i).draw(c, inside ? mx : -9999, inside ? my + scroll : -9999);
+        c.getMatrices().pop();
+        c.disableScissor();
+    }
+
     // ===================== wejście =====================
+    int regionAt(int mx, int my) {
+        if (my < regTop() || my >= regBottom()) return 0;
+        if (mx >= sideX() - 2 && mx < sideX() + sideW() + 2) return 1;
+        if (mx >= contX() - 2 && mx < contX() + contW() + 2) return 2;
+        return 0;
+    }
+
     @Override
     public boolean mouseClicked(double dmx, double dmy, int btn) {
         int mx = (int) dmx, my = (int) dmy;
+        if (layerClick(mx, my)) return true;
         W prev = focus, hit = null;
-        for (int i = ws.size() - 1; i >= 0; i--) {
+        int hitRegion = 0;
+        for (int i = ws.size() - 1; i >= 0 && hit == null; i--) {
             W w = ws.get(i);
-            if (w.in(mx, my) && w.click(mx, my, btn)) {
+            int reg = i >= contentFrom ? 2 : i >= sideFrom ? 1 : 0;
+            int sc = reg == 2 ? contScroll : reg == 1 ? sideScroll : 0;
+            if (reg != 0 && regionAt(mx, my) != reg) continue;
+            if (w.in(mx, my + sc) && w.click(mx, my + sc, btn)) {
                 hit = w;
-                break;
+                hitRegion = reg;
             }
         }
         if (prev != null && prev != hit) {
             prev.blur();
             if (focus == prev) focus = null;
         }
-        if (hit != null) active = hit;
-        return hit != null;
+        if (hit != null) {
+            active = hit;
+            activeRegion = hitRegion;
+            scrollRegion = 0;
+            return true;
+        }
+        scrollRegion = regionAt(mx, my);
+        lastDragY = my;
+        return true;
     }
 
     @Override
     public boolean mouseDragged(double dmx, double dmy, int btn, double ddx, double ddy) {
-        if (active != null) active.drag((int) dmx, (int) dmy);
+        int my = (int) dmy;
+        if (active != null) {
+            int sc = activeRegion == 2 ? contScroll : activeRegion == 1 ? sideScroll : 0;
+            active.drag((int) dmx, my + sc);
+            return true;
+        }
+        if (scrollRegion == 1) sideScroll -= my - lastDragY;
+        else if (scrollRegion == 2) contScroll -= my - lastDragY;
+        lastDragY = my;
+        clampScroll();
         return true;
     }
 
@@ -478,31 +937,30 @@ public class ItemsScreen extends EditorScreen {
             active.release();
             active = null;
         }
+        scrollRegion = 0;
         return true;
     }
 
     @Override
     public boolean mouseScrolled(double dmx, double dmy, double hAmount, double vAmount) {
         int mx = (int) dmx, my = (int) dmy;
-        for (int i = ws.size() - 1; i >= 0; i--) {
-            W w = ws.get(i);
-            if (w.in(mx, my) && w.scroll(mx, my, vAmount)) return true;
-        }
-        if (mx < 156) {
-            listScroll = Math.max(0, listScroll - (int) Math.signum(vAmount));
-            needRebuild = true;
+        if (popL != null) {
+            popScroll = clampI(popScroll - (int) Math.signum(vAmount), 0, Math.max(0, popL.size() - popRows()));
             return true;
         }
-        if (mx >= colRx) {
-            abScroll = Math.max(0, abScroll - (int) Math.signum(vAmount));
-            needRebuild = true;
-            return true;
-        }
-        return false;
+        int r = regionAt(mx, my);
+        if (r == 1) sideScroll -= (int) (vAmount * 24);
+        else if (r == 2) contScroll -= (int) (vAmount * 24);
+        clampScroll();
+        return true;
     }
 
     @Override
     public boolean keyPressed(int key, int sc, int mod) {
+        if (popL != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) popL = null;
+            return true;
+        }
         if (focus != null) {
             focus.key(key, sc, mod);
             return true;

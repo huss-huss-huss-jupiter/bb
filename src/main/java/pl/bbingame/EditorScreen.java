@@ -136,8 +136,12 @@ public class EditorScreen extends Screen {
     }
 
     void toast(String s) {
+        toast(s, s.length() > 60 ? 8000 : 3000);
+    }
+
+    void toast(String s, int ms) {
         toast = s;
-        toastUntil = System.currentTimeMillis() + (s.length() > 60 ? 8000 : 3000);
+        toastUntil = System.currentTimeMillis() + ms;
     }
 
     static double[] defV(int ch) { return ch == 2 ? Project.ONE3 : Project.ZERO3; }
@@ -393,16 +397,43 @@ public class EditorScreen extends Screen {
         exportAndEnable(true);
     }
 
-    void exportAndEnable(boolean saveModel) {
+    void exportAndEnable(boolean ignored) {
         try {
-            if (saveModel) ProjectIO.saveModel(P);
+            ProjectIO.saveModel(P);
             ItemStore.save();
             List<String> ids = ProjectIO.exportAll(ItemStore.defs);
             enablePack();
-            toast("Paczka BB_models gotowa (" + ids.size() + " modeli).\nModel jako item_model: bb:" + ProjectIO.safe(P.name));
+            toast("Paczka BB_models: " + ids.size() + " modeli " + ids + "\nFolder: " + ProjectIO.packDir()
+                    + "\nZa chwilę naciśnij: Diagnoza paczki", 12000);
         } catch (Exception e) {
-            toast("Błąd eksportu: " + e.getMessage());
+            toast("Błąd eksportu: " + e, 10000);
         }
+    }
+
+    /** Sprawdza po kolei: pliki paczki, widoczność w grze, włączenie i czy gra faktycznie widzi modele. */
+    void diagnose() {
+        List<String> out = new ArrayList<>();
+        try {
+            java.nio.file.Path root = ProjectIO.packDir();
+            out.add((java.nio.file.Files.exists(root.resolve("pack.mcmeta")) ? "OK  " : "BRAK ") + "plik pack.mcmeta w folderze paczki");
+            net.minecraft.resource.ResourcePackManager m = client.getResourcePackManager();
+            m.scanPacks();
+            boolean listed = m.getIds().contains("file/BB_models");
+            boolean on = m.getEnabledIds().contains("file/BB_models");
+            out.add((listed ? "OK  " : "BRAK ") + "gra widzi paczkę BB_models");
+            out.add((on ? "OK  " : "NIE ") + "paczka jest włączona");
+            List<String> ids = ProjectIO.exportedIds();
+            if (ids.isEmpty()) out.add("BRAK modeli w paczce - zapisz model i zrób Eksport");
+            for (String id : ids) {
+                boolean j = client.getResourceManager().getResource(net.minecraft.util.Identifier.of("bb", "models/item/" + id + ".json")).isPresent();
+                boolean t = client.getResourceManager().getResource(net.minecraft.util.Identifier.of("bb", "textures/item/" + id + ".png")).isPresent();
+                boolean i = client.getResourceManager().getResource(net.minecraft.util.Identifier.of("bb", "items/" + id + ".json")).isPresent();
+                out.add((j && t && i ? "OK  " : "NIE ") + "bb:" + id + (j && t && i ? " załadowany" : " nie załadowany (włącz paczkę / Eksport)"));
+            }
+        } catch (Throwable t) {
+            out.add("Błąd diagnozy: " + t);
+        }
+        toast(String.join("\n", out), 20000);
     }
 
     void enablePack() {
@@ -550,6 +581,7 @@ public class EditorScreen extends Screen {
         boolean key(int k, int sc, int mod) { return false; }
         boolean chr(char ch) { return false; }
         void blur() {}
+        String editText() { return null; }
         boolean in(int mx, int my) { return mx >= x && my >= y && mx < x + w && my < y + h; }
     }
 
@@ -571,15 +603,32 @@ public class EditorScreen extends Screen {
         final Supplier<String> lab;
         final Runnable act;
         final BooleanSupplier on;
+        int style = 0, tcol = 0xFFFFFFFF;
+
         Btn(int x, int y, int w, int h, Supplier<String> lab, Runnable act, BooleanSupplier on) {
             this.x = x; this.y = y; this.w = w; this.h = h; this.lab = lab; this.act = act; this.on = on;
         }
+        /** 0 zwykły, 1 zakładka, 2 akcent, 3 niebezpieczny */
+        Btn style(int s) { style = s; return this; }
+        Btn color(int c) { tcol = c; return this; }
+
         @Override void draw(DrawContext c, int mx, int my) {
-            boolean hov = in(mx, my);
-            int bg = (on != null && on.getAsBoolean()) ? 0xFF4A6FA5 : hov ? 0xFF4A4A56 : 0xFF33333C;
-            c.fill(x, y, x + w, y + h, bg);
+            boolean hov = in(mx, my), sel = on != null && on.getAsBoolean();
+            int col;
+            if (style == 1) {
+                col = sel ? Ui.CARD2 : hov ? Ui.CARD : 0;
+            } else {
+                int base = style == 2 ? Ui.ACC : style == 3 ? 0xFFB4424A : Ui.CARD2;
+                col = sel ? (style == 0 ? Ui.ACC : Ui.mix(base, 0xFFFFFFFF, 0.25)) : hov ? Ui.mix(base, 0xFFFFFFFF, 0.14) : base;
+            }
+            if (col != 0) {
+                Ui.rrect(c, x, y + 1, w, h, 3, 0x44000000);
+                Ui.rrect(c, x, y, w, h, 3, col);
+            }
+            if (style == 1 && sel) c.fill(x + 4, y + h - 2, x + w - 4, y + h, Ui.ACC2);
             String t = textRenderer.trimToWidth(lab.get(), w - 4);
-            c.drawText(textRenderer, t, x + (w - textRenderer.getWidth(t)) / 2, y + (h - 8) / 2, 0xFFFFFFFF, false);
+            c.drawText(textRenderer, t, x + (w - textRenderer.getWidth(t)) / 2, y + (h - 8) / 2,
+                    (style == 1 && !sel) ? Ui.SUB : tcol, false);
         }
         @Override boolean click(int mx, int my, int b) {
             if (b == 0) act.run();
@@ -603,6 +652,8 @@ public class EditorScreen extends Screen {
         Num ints() { isInt = true; return this; }
         Num range(double a, double b) { min = a; max = b; return this; }
 
+        @Override String editText() { return editing ? buf + "_" : null; }
+
         void apply(double v) {
             v = clampD(v, min, max);
             if (isInt) v = Math.round(v);
@@ -611,8 +662,7 @@ public class EditorScreen extends Screen {
 
         @Override void draw(DrawContext c, int mx, int my) {
             boolean hov = in(mx, my);
-            c.fill(x, y, x + w, y + h, editing ? 0xFF000000 : hov ? 0xFF3A3A46 : 0xFF2A2A33);
-            c.fill(x, y + h - 1, x + w, y + h, axc);
+            Ui.field(c, x, y, w, h, editing, hov, axc);
             String s = editing ? buf + "_" : (isInt ? Long.toString(Math.round(get.getAsDouble())) : fmt(get.getAsDouble()));
             c.drawText(textRenderer, textRenderer.trimToWidth(s, w - 4), x + 3, y + (h - 8) / 2, 0xFFFFFFFF, false);
         }
@@ -698,12 +748,14 @@ public class EditorScreen extends Screen {
         boolean editing;
         String buf = "";
 
+        @Override String editText() { return editing ? buf + "_" : null; }
+
         Str(int x, int y, int w, int h, Supplier<String> g, Consumer<String> s) {
             this.x = x; this.y = y; this.w = w; this.h = h; this.get = g; this.set = s;
         }
         @Override void draw(DrawContext c, int mx, int my) {
             boolean hov = in(mx, my);
-            c.fill(x, y, x + w, y + h, editing ? 0xFF000000 : hov ? 0xFF3A3A46 : 0xFF2A2A33);
+            Ui.field(c, x, y, w, h, editing, hov, 0);
             String s = editing ? buf + "_" : get.get();
             c.drawText(textRenderer, textRenderer.trimToWidth(s, w - 4), x + 3, y + (h - 8) / 2, 0xFFFFFFFF, false);
         }
@@ -802,7 +854,7 @@ public class EditorScreen extends Screen {
             rows.clear();
             dep.clear();
             collect(null, 0);
-            c.fill(x, y, x + w, y + h, 0xFF15151B);
+            Ui.rrect(c, x, y, w, h, 4, Ui.FIELD);
             int max = Math.max(0, rows.size() * 11 - h);
             scroll = Math.max(0, Math.min(scroll, max));
             c.enableScissor(x, y, x + w, y + h);
@@ -849,6 +901,119 @@ public class EditorScreen extends Screen {
             if (!in(mx, my)) return false;
             scroll -= (int) Math.signum(v) * 22;
             return true;
+        }
+    }
+
+    // ===================== nowe widgety (nowoczesny styl) =====================
+    class Stepper extends Num {
+        int hold = 0;
+        long holdT, repT;
+        String suffix = "";
+
+        Stepper(int x, int y, int w, int h, DoubleSupplier g, DoubleConsumer s, double step) {
+            super(x, y, w, h, g, s, step, 0);
+        }
+        Stepper suf(String s) { suffix = s; return this; }
+
+        void stepBy(int dir) {
+            double st = isInt ? Math.max(1, step) : step;
+            apply(Math.round((get.getAsDouble() + dir * st) * 1000) / 1000.0);
+        }
+
+        @Override void draw(DrawContext c, int mx, int my) {
+            if (hold != 0) {
+                long n = System.currentTimeMillis();
+                if (n - holdT > 400 && n - repT > 80) {
+                    stepBy(hold);
+                    repT = n;
+                }
+            }
+            boolean hov = in(mx, my), hm = hov && mx < x + h, hp = hov && mx >= x + w - h;
+            Ui.rrect(c, x, y, w, h, 3, editing ? Ui.ACC : Ui.LINE);
+            Ui.rrect(c, x + 1, y + 1, w - 2, h - 2, 2, Ui.FIELD);
+            Ui.rrect(c, x + 1, y + 1, h - 2, h - 2, 2, hm ? Ui.ACC : Ui.CARD2);
+            Ui.rrect(c, x + w - h + 1, y + 1, h - 2, h - 2, 2, hp ? Ui.ACC : Ui.CARD2);
+            c.drawText(textRenderer, "-", x + h / 2 - 2, y + (h - 8) / 2, 0xFFFFFFFF, false);
+            c.drawText(textRenderer, "+", x + w - h / 2 - 3, y + (h - 8) / 2, 0xFFFFFFFF, false);
+            String v = isInt ? Long.toString(Math.round(get.getAsDouble())) : fmt(get.getAsDouble());
+            String t = editing ? buf + "_" : v + suffix;
+            c.drawText(textRenderer, t, x + (w - textRenderer.getWidth(t)) / 2, y + (h - 8) / 2, 0xFFFFFFFF, false);
+        }
+        @Override boolean click(int mx, int my, int b) {
+            if (editing) return true;
+            if (mx < x + h) {
+                stepBy(-1);
+                hold = -1;
+                holdT = repT = System.currentTimeMillis();
+                return true;
+            }
+            if (mx >= x + w - h) {
+                stepBy(1);
+                hold = 1;
+                holdT = repT = System.currentTimeMillis();
+                return true;
+            }
+            return super.click(mx, my, b);
+        }
+        @Override void drag(int mx, int my) {
+            if (hold != 0) return;
+            super.drag(mx, my);
+        }
+        @Override void release() {
+            hold = 0;
+            super.release();
+        }
+    }
+
+    class Toggle extends W {
+        final String lab;
+        final BooleanSupplier g;
+        final Consumer<Boolean> s;
+        Toggle(int x, int y, int w, int h, String lab, BooleanSupplier g, Consumer<Boolean> s) {
+            this.x = x; this.y = y; this.w = w; this.h = h; this.lab = lab; this.g = g; this.s = s;
+        }
+        @Override void draw(DrawContext c, int mx, int my) {
+            boolean on = g.getAsBoolean();
+            c.drawText(textRenderer, lab, x, y + (h - 8) / 2, in(mx, my) ? Ui.TEXT : Ui.SUB, false);
+            int tx = x + w - 30, ty = y + (h - 14) / 2;
+            Ui.rrect(c, tx, ty, 28, 14, 7, on ? Ui.GOOD : 0xFF3A4054);
+            Ui.rrect(c, on ? tx + 15 : tx + 3, ty + 2, 10, 10, 5, 0xFFFFFFFF);
+        }
+        @Override boolean click(int mx, int my, int b) {
+            if (b == 0) s.accept(!g.getAsBoolean());
+            return true;
+        }
+    }
+
+    class Dropdown extends W {
+        final Supplier<String> text;
+        final Supplier<List<String>> opts;
+        final IntConsumer pick;
+        Dropdown(int x, int y, int w, int h, Supplier<String> text, Supplier<List<String>> opts, IntConsumer pick) {
+            this.x = x; this.y = y; this.w = w; this.h = h; this.text = text; this.opts = opts; this.pick = pick;
+        }
+        @Override void draw(DrawContext c, int mx, int my) {
+            Ui.field(c, x, y, w, h, popL != null && popX == x && popY == y + h - yShift(this), in(mx, my), 0);
+            c.drawText(textRenderer, textRenderer.trimToWidth(text.get(), w - 18), x + 5, y + (h - 8) / 2, 0xFFFFFFFF, false);
+            c.drawText(textRenderer, "v", x + w - 10, y + (h - 8) / 2, Ui.SUB, false);
+        }
+        @Override boolean click(int mx, int my, int b) {
+            if (b == 0) openPopup(x, y + h - yShift(this), w, opts.get(), pick);
+            return true;
+        }
+    }
+
+    class CardBg extends W {
+        CardBg(int x, int y, int w) { this.x = x; this.y = y; this.w = w; }
+        @Override void draw(DrawContext c, int mx, int my) { Ui.card(c, x, y, w, h); }
+    }
+
+    class Sec extends W {
+        final String t;
+        Sec(int x, int y, int w, String t) { this.x = x; this.y = y; this.w = w; this.t = t; }
+        @Override void draw(DrawContext c, int mx, int my) {
+            c.drawText(textRenderer, t, x, y, Ui.ACC2, false);
+            c.fill(x, y + 11, x + w, y + 12, Ui.LINE);
         }
     }
 
@@ -1139,8 +1304,8 @@ public class EditorScreen extends Screen {
             x += 56;
         }
         x += 10;
-        String[] fn = {"Nowy", "Otwórz", "Zapisz", "Eksport", "Cofnij", "Ponów", "/give", "/połóż", "Przedmioty"};
-        Runnable[] fa = {this::newProject, this::openFile, this::save, this::exportPack, this::doUndo, this::doRedo,
+        String[] fn = {"Nowy", "Otwórz", "Zapisz", "Eksport", "Diagnoza paczki", "Cofnij", "Ponów", "/give", "/połóż", "Przedmioty"};
+        Runnable[] fa = {this::newProject, this::openFile, this::save, this::exportPack, this::diagnose, this::doUndo, this::doRedo,
                 () -> copy(giveModelCmd()), () -> copy(groundModelCmd()), () -> client.setScreen(new ItemsScreen())};
         for (int i = 0; i < fn.length; i++) {
             final String lab = fn[i];
@@ -1148,6 +1313,7 @@ public class EditorScreen extends Screen {
             add(new Btn(x, 3, bw, 14, () -> lab, fa[i], null));
             x += bw + 2;
         }
+        add(new Btn(width - 76, 3, 52, 14, () -> vkb ? "Klaw: ON" : "Klaw: OFF", () -> vkb = !vkb, () -> vkb));
         add(new Btn(width - 20, 3, 16, 14, () -> "X", this::close, null));
     }
 
@@ -1321,7 +1487,7 @@ public class EditorScreen extends Screen {
         int b3 = (w - 4) / 3;
         add(new Btn(x, y, b3, 13, () -> "Wyczyść", () -> {
             pushUndo();
-            Arrays.fill(P.px, 0);
+            Arrays.fill(P.px, Project.EMPTY);
         }, null));
         add(new Btn(x + b3 + 2, y, b3, 13, () -> "Wczytaj PNG", () -> openList("Wczytaj teksturę (.png)", ".png", p -> {
             try {
@@ -1561,15 +1727,18 @@ public class EditorScreen extends Screen {
                 }
             }
         }
-        c.fill(0, 0, width, height, 0xFF1E1E24);
+        c.fill(0, 0, width, height, Ui.BG);
         drawViewport(c, mx, my);
-        c.fill(0, 0, width, TOP, 0xFF14141A);
-        c.fill(0, TOP, LEFT, height, 0xFF1A1A20);
-        c.fill(width - RIGHT, TOP, width, height, 0xFF1A1A20);
+        Ui.header(c, width, TOP);
+        c.fill(0, TOP, LEFT, height, Ui.PANEL);
+        c.fill(LEFT - 1, TOP, LEFT, height, Ui.LINE);
+        c.fill(width - RIGHT, TOP, width, height, Ui.PANEL);
+        c.fill(width - RIGHT, TOP, width - RIGHT + 1, height, Ui.LINE);
         for (W w : ws) w.draw(c, mx, my);
 
         drawToast(c);
         if (ovList != null) drawOverlay(c, mx, my);
+        drawLayers(c, mx, my);
     }
 
     void drawToast(DrawContext c) {
@@ -1624,6 +1793,195 @@ public class EditorScreen extends Screen {
         ovList = null;
         ovPick = null;
         return true;
+    }
+
+    // ===================== lista wyboru (dropdown) i klawiatura ekranowa =====================
+    List<String> popL;
+    IntConsumer popPick;
+    int popX, popY, popW, popScroll, popDrawX, popDrawY;
+    static boolean vkb = System.getenv("POJAV_RENDERER") != null || System.getenv("POJAV_ENV") != null
+            || System.getenv("ANDROID_ROOT") != null || System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("android");
+    int vkbPage = 0;
+    boolean vkbShift = false;
+
+    static final class VKey {
+        int x, y, w, h, type;
+        String label = "";
+        char ch;
+    }
+
+    int yShift(W w) { return 0; }
+
+    void openPopup(int x, int y, int w, List<String> labels, IntConsumer pick) {
+        popL = new ArrayList<>(labels);
+        popPick = pick;
+        popX = x;
+        popY = y;
+        popW = Math.max(w, 90);
+        popScroll = 0;
+        popDrawX = x;
+        popDrawY = y;
+    }
+
+    int popRows() { return Math.min(10, popL.size()); }
+
+    int popRowAt(int mx, int my) {
+        if (popL == null) return -1;
+        int rows = popRows(), h = rows * 16 + 4;
+        if (mx < popDrawX || mx >= popDrawX + popW || my < popDrawY || my >= popDrawY + h) return -1;
+        int r = (my - popDrawY - 2) / 16;
+        int idx = popScroll + r;
+        return (r >= 0 && r < rows && idx < popL.size()) ? idx : -1;
+    }
+
+    void drawPopup(DrawContext c, int mx, int my) {
+        if (popL == null) return;
+        int rows = popRows(), h = rows * 16 + 4;
+        int px = Math.max(2, Math.min(popX, width - popW - 2)), py = popY;
+        if (py + h > height - 2) py = Math.max(2, popY - h - 18);
+        popDrawX = px;
+        popDrawY = py;
+        Ui.rrect(c, px - 1, py + 1, popW + 2, h + 2, 4, 0x77000000);
+        Ui.rrect(c, px, py, popW, h, 4, Ui.LINE);
+        Ui.rrect(c, px + 1, py + 1, popW - 2, h - 2, 3, Ui.CARD);
+        int hover = popRowAt(mx, my);
+        for (int r = 0; r < rows; r++) {
+            int idx = popScroll + r;
+            if (idx >= popL.size()) break;
+            int ry = py + 2 + r * 16;
+            if (idx == hover) Ui.rrect(c, px + 2, ry, popW - 4, 15, 3, Ui.ACC);
+            c.drawText(textRenderer, textRenderer.trimToWidth(popL.get(idx), popW - 12), px + 6, ry + 4, 0xFFFFFFFF, false);
+        }
+        if (popL.size() > rows) {
+            int bh = Math.max(8, (h - 8) * rows / popL.size());
+            int by = py + 4 + (h - 8 - bh) * popScroll / Math.max(1, popL.size() - rows);
+            c.fill(px + popW - 4, by, px + popW - 2, by + bh, Ui.SUB);
+        }
+    }
+
+    boolean vkbVisible() { return vkb && focus != null && focus.editText() != null; }
+
+    int vkbH() { return 16 + 5 * 21 + 8; }
+
+    List<VKey> layoutKeys() {
+        List<VKey> out = new ArrayList<>();
+        int top = height - vkbH() + 20;
+        String[][] pages = {
+                {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"},
+                {"1234567890", "&-_:;()/@\"", "',.?!#%=+", "*<>[]{}~^|"},
+                {"ąćęłńóśźż", "ĄĆĘŁŃÓŚŹŻ", "1234567890", "-_.,"}};
+        String[] rows = pages[vkbPage];
+        int kw = Math.max(14, Math.min(28, (width - 12) / 11)), kh = 18, gap = 3;
+        for (int r = 0; r < 4; r++) {
+            String row = rows[r];
+            int total = row.length() * (kw + gap) - gap;
+            int x0 = (width - total) / 2;
+            for (int i = 0; i < row.length(); i++) {
+                VKey k = new VKey();
+                k.x = x0 + i * (kw + gap);
+                k.y = top + r * (kh + 3);
+                k.w = kw;
+                k.h = kh;
+                char ch = row.charAt(i);
+                k.ch = (vkbShift && vkbPage == 0) ? Character.toUpperCase(ch) : ch;
+                k.label = String.valueOf(k.ch);
+                out.add(k);
+            }
+        }
+        int rowW = Math.min(width - 12, 440), x0 = (width - rowW) / 2, y = top + 4 * (kh + 3);
+        String[] labs = {"abc", "#&", "ąć", "Aa", null, "<-", "OK"};
+        int[] types = {4, 5, 6, 3, 7, 1, 2};
+        int fixed = 38, n = 6;
+        int spaceW = rowW - n * (fixed + gap);
+        int cx = x0;
+        for (int i = 0; i < labs.length; i++) {
+            VKey k = new VKey();
+            k.type = types[i];
+            k.label = labs[i] == null ? "spacja" : labs[i];
+            k.x = cx;
+            k.y = y;
+            k.h = kh;
+            k.w = labs[i] == null ? Math.max(40, spaceW) : fixed;
+            cx += k.w + gap;
+            out.add(k);
+        }
+        return out;
+    }
+
+    void drawKeyboard(DrawContext c, int mx, int my) {
+        if (!vkbVisible()) return;
+        int top = height - vkbH();
+        c.fill(0, top, width, height, 0xF2141722);
+        c.fill(0, top, width, top + 1, Ui.ACC);
+        String txt = focus.editText();
+        while (textRenderer.getWidth(txt) > width - 24 && txt.length() > 1) txt = txt.substring(1);
+        Ui.rrect(c, 6, top + 3, width - 12, 14, 3, Ui.FIELD);
+        c.drawText(textRenderer, txt, 10, top + 6, 0xFFFFFFFF, false);
+        for (VKey k : layoutKeys()) {
+            boolean hov = mx >= k.x && mx < k.x + k.w && my >= k.y && my < k.y + k.h;
+            boolean on = (k.type == 3 && vkbShift) || (k.type == 4 && vkbPage == 0) || (k.type == 5 && vkbPage == 1) || (k.type == 6 && vkbPage == 2);
+            int col = k.type == 2 ? Ui.GOOD : on ? Ui.ACC : hov ? 0xFF3A4260 : Ui.CARD2;
+            Ui.rrect(c, k.x, k.y, k.w, k.h, 3, col);
+            c.drawText(textRenderer, k.label, k.x + (k.w - textRenderer.getWidth(k.label)) / 2, k.y + (k.h - 8) / 2, 0xFFFFFFFF, false);
+        }
+    }
+
+    void vkbPress(VKey k) {
+        W f = focus;
+        if (f == null) return;
+        switch (k.type) {
+            case 0:
+                f.chr(k.ch);
+                vkbShift = false;
+                break;
+            case 1:
+                f.key(GLFW.GLFW_KEY_BACKSPACE, 0, 0);
+                break;
+            case 2:
+                f.key(GLFW.GLFW_KEY_ENTER, 0, 0);
+                break;
+            case 3:
+                vkbShift = !vkbShift;
+                break;
+            case 4:
+                vkbPage = 0;
+                break;
+            case 5:
+                vkbPage = 1;
+                break;
+            case 6:
+                vkbPage = 2;
+                break;
+            default:
+                f.chr(' ');
+                break;
+        }
+    }
+
+    /** Obsługa kliknięć warstw nad interfejsem (lista wyboru, klawiatura). Zwraca true jeśli klik został zużyty. */
+    boolean layerClick(int mx, int my) {
+        if (popL != null) {
+            int r = popRowAt(mx, my);
+            IntConsumer p = popPick;
+            popL = null;
+            if (r >= 0 && p != null) p.accept(r);
+            return true;
+        }
+        if (vkbVisible()) {
+            for (VKey k : layoutKeys()) {
+                if (mx >= k.x && mx < k.x + k.w && my >= k.y && my < k.y + k.h) {
+                    vkbPress(k);
+                    return true;
+                }
+            }
+            if (my >= height - vkbH()) return true;
+        }
+        return false;
+    }
+
+    void drawLayers(DrawContext c, int mx, int my) {
+        drawKeyboard(c, mx, my);
+        drawPopup(c, mx, my);
     }
 
     // ===================== viewport 3D =====================
@@ -1751,7 +2109,7 @@ public class EditorScreen extends Screen {
 
     void drawViewport(DrawContext c, int mx, int my) {
         int x0 = vx0(), y0 = vy0(), x1 = vx1(), y1 = vy1();
-        c.fill(x0, y0, x1, y1, 0xFF24242B);
+        c.fillGradient(x0, y0, x1, y1, 0xFF1D212C, 0xFF11141B);
         c.draw();
         c.enableScissor(x0, y0, x1, y1);
         vcx = (x0 + x1) / 2.0;
@@ -1931,6 +2289,7 @@ public class EditorScreen extends Screen {
     public boolean mouseClicked(double dmx, double dmy, int btn) {
         int mx = (int) dmx, my = (int) dmy;
         if (ovList != null) return overlayClick(mx, my);
+        if (layerClick(mx, my)) return true;
         W prev = focus, hit = null;
         for (int i = ws.size() - 1; i >= 0; i--) {
             W w = ws.get(i);
@@ -2086,6 +2445,10 @@ public class EditorScreen extends Screen {
         int mx = (int) dmx, my = (int) dmy;
         if (ovList != null) {
             ovScroll = Math.max(0, Math.min(Math.max(0, ovList.size() - 16), ovScroll - (int) Math.signum(vAmount)));
+            return true;
+        }
+        if (popL != null) {
+            popScroll = clampI(popScroll - (int) Math.signum(vAmount), 0, Math.max(0, popL.size() - popRows()));
             return true;
         }
         for (int i = ws.size() - 1; i >= 0; i--) {

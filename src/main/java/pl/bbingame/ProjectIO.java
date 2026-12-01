@@ -34,6 +34,24 @@ public final class ProjectIO {
         return d;
     }
 
+    public static Path packDir() {
+        return FabricLoader.getInstance().getGameDir().resolve("resourcepacks").resolve("BB_models");
+    }
+
+    /** Nazwy modeli faktycznie zapisanych w paczce (assets/bb/models/item/*.json). */
+    public static List<String> exportedIds() {
+        List<String> r = new ArrayList<>();
+        try (Stream<Path> st = Files.list(packDir().resolve("assets/bb/models/item"))) {
+            st.forEach(f -> {
+                String n = f.getFileName().toString();
+                if (n.endsWith(".json")) r.add(n.substring(0, n.length() - 5));
+            });
+        } catch (Exception ignored) {
+        }
+        Collections.sort(r);
+        return r;
+    }
+
     public static String safe(String s) {
         String r = s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_");
         return r.isEmpty() ? "model" : r;
@@ -113,6 +131,34 @@ public final class ProjectIO {
         } catch (IOException e) {
             return new byte[0];
         }
+    }
+
+    /** Eksport do gry: pusta (przezroczysta) tekstura dostaje kolor, żeby model nie był niewidoczny. */
+    public static byte[] pngExport(Project p) {
+        Project q = new Project();
+        q.tw = p.tw;
+        q.th = p.th;
+        q.px = p.px.clone();
+        boolean any = false;
+        for (int v : q.px) {
+            if ((v >>> 24) != 0) {
+                any = true;
+                break;
+            }
+        }
+        if (!any) {
+            for (Cube c : p.cubes) {
+                for (int f = 0; f < 6; f++) {
+                    double[] uv = c.faceUv(f);
+                    int x0 = (int) Math.floor(Math.min(uv[0], uv[2])), x1 = (int) Math.ceil(Math.max(uv[0], uv[2]));
+                    int y0 = (int) Math.floor(Math.min(uv[1], uv[3])), y1 = (int) Math.ceil(Math.max(uv[1], uv[3]));
+                    for (int y = y0; y < y1; y++)
+                        for (int x = x0; x < x1; x++)
+                            if (x >= 0 && y >= 0 && x < q.tw && y < q.th && q.get(x, y) == 0) q.set(x, y, Project.EMPTY);
+                }
+            }
+        }
+        return png(q);
     }
 
     static void setImage(Project p, BufferedImage img) {
@@ -311,6 +357,7 @@ public final class ProjectIO {
             p.tw = Math.max(1, (int) num(r.get("width"), 64));
             p.th = Math.max(1, (int) num(r.get("height"), 64));
             p.px = new int[p.tw * p.th];
+            Arrays.fill(p.px, Project.EMPTY);
         }
         if (o.has("textures") && o.get("textures").isJsonArray()) {
             for (JsonElement te : o.getAsJsonArray("textures")) {
@@ -453,7 +500,7 @@ public final class ProjectIO {
      * a dla przedmiotów z biblioteki nadpisuje assets/minecraft/items/<baza>.json (custom_model_data).
      */
     public static List<String> exportAll(List<ItemStore.ItemDef> defs) throws IOException {
-        Path root = FabricLoader.getInstance().getGameDir().resolve("resourcepacks").resolve("BB_models");
+        Path root = packDir();
         Path models = root.resolve("assets/bb/models/item");
         Path items = root.resolve("assets/bb/items");
         Path tex = root.resolve("assets/bb/textures/item");
@@ -476,7 +523,7 @@ public final class ProjectIO {
                 continue;
             }
             String id = safe(stem);
-            Files.write(tex.resolve(id + ".png"), png(p));
+            Files.write(tex.resolve(id + ".png"), pngExport(p));
             Files.writeString(models.resolve(id + ".json"), GSON.toJson(javaModel(p, id)));
             Files.writeString(items.resolve(id + ".json"),
                     "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"bb:item/" + id + "\"}}");

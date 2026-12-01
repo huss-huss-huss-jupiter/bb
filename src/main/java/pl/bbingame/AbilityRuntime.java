@@ -26,12 +26,13 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 import pl.bbingame.ItemStore.Ability;
 import pl.bbingame.ItemStore.ItemDef;
 
 import java.util.*;
 
-/** Logika umiejętności przedmiotów (działa po stronie serwera / świata jednoosobowego). */
+/** Logika umiejętności przedmiotów (świat jednoosobowy / serwer Fabric). */
 public final class AbilityRuntime {
     private AbilityRuntime() {}
 
@@ -67,8 +68,8 @@ public final class AbilityRuntime {
         return n.contains("bbitem") ? n.getString("bbitem") : null;
     }
 
-    /** trig: 0 = PPM, 1 = Shift+PPM, 2 = LPM */
-    public static void trigger(ServerPlayerEntity p, ItemStack st, int trig) {
+    /** trig: 0 PPM, 1 Shift+PPM, 2 LPM, 3 trafienie wroga, 4 pasywnie */
+    public static void trigger(ServerPlayerEntity p, ItemStack st, int trig, LivingEntity victim) {
         String id = itemId(st);
         if (id == null) return;
         ItemDef d = ItemStore.find(id);
@@ -83,14 +84,20 @@ public final class AbilityRuntime {
             String key = id + "#" + i;
             Integer until = m.get(key);
             if (until != null && until > now) {
-                p.sendMessage(Text.literal("§7" + a.name + ": odnowienie " + String.format(Locale.ROOT, "%.1f", (until - now) / 20.0) + " s"), true);
+                if (trig != 4)
+                    p.sendMessage(Text.literal("§7" + a.name.replace('&', '§') + "§7: odnowienie "
+                            + String.format(Locale.ROOT, "%.1f", (until - now) / 20.0) + " s"), true);
                 continue;
             }
-            if (run(p, a)) m.put(key, now + (int) Math.round(a.cooldown * 20));
+            if (run(p, a, victim)) {
+                m.put(key, now + (int) Math.round(a.cooldown * 20));
+                if (a.hunger > 0) p.addExhaustion((float) a.hunger);
+                if (a.consume) st.decrement(1);
+            }
         }
     }
 
-    static boolean run(ServerPlayerEntity p, Ability a) {
+    static boolean run(ServerPlayerEntity p, Ability a, LivingEntity victim) {
         ServerWorld w = p.getServerWorld();
         boolean ok = true;
         switch (a.type) {
@@ -105,27 +112,135 @@ public final class AbilityRuntime {
                 w.spawnParticles(particle(a.particle), p.getX(), p.getY() + 0.5, p.getZ(), 12, 0.3, 0.3, 0.3, 0.02);
                 break;
             }
+            case "TELEPORT": {
+                Vec3d look = p.getRotationVec(1.0f);
+                HitResult hr = p.raycast(Math.max(2, a.range), 1.0f, false);
+                Vec3d dest = hr.getPos();
+                if (hr.getType() == HitResult.Type.BLOCK) dest = dest.subtract(look.multiply(0.8));
+                w.spawnParticles(particle(a.particle), p.getX(), p.getY() + 1, p.getZ(), 20, 0.3, 0.5, 0.3, 0.05);
+                ok = exec(p, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f", dest.x, dest.y - 1.62, dest.z));
+                w.spawnParticles(particle(a.particle), dest.x, dest.y - 0.6, dest.z, 20, 0.3, 0.5, 0.3, 0.05);
+                break;
+            }
             case "HEAL":
                 p.heal((float) a.amount);
                 w.spawnParticles(ParticleTypes.HEART, p.getX(), p.getY() + 1.5, p.getZ(), 6, 0.4, 0.4, 0.4, 0.0);
                 break;
-            case "POTION":
-                ok = potion(p, w, a);
+            case "POTION": {
+                LivingEntity t = target(p, w, a, victim, "SELF");
+                if (t == null) {
+                    p.sendMessage(Text.literal("§cBrak celu w pobliżu"), true);
+                    return false;
+                }
+                Optional<RegistryEntry.Reference<StatusEffect>> o = effect(a.effect);
+                if (o.isEmpty()) {
+                    p.sendMessage(Text.literal("§cNieznany efekt: " + a.effect), true);
+                    return false;
+                }
+                t.addStatusEffect(new StatusEffectInstance(o.get(), Math.max(1, a.seconds) * 20, Math.max(0, a.amplifier)));
                 break;
+            }
             case "AOE":
                 aoe(p, w, a);
                 break;
+            case "IGNITE": {
+                LivingEntity t = target(p, w, a, victim, "ENEMY");
+                if (t == null) {
+                    p.sendMessage(Text.literal("§cBrak celu w pobliżu"), true);
+                    return false;
+                }
+                t.setOnFireFor((float) Math.max(1, a.seconds));
+                break;
+            }
+            case "LAUNCH": {
+                LivingEntity t = target(p, w, a, victim, "ENEMY");
+                if (t == null) {
+                    p.sendMessage(Text.literal("§cBrak celu w pobliżu"), true);
+                    return false;
+                }
+                t.setVelocity(0, Math.max(0.1, a.power), 0);
+                t.velocityModified = true;
+                if (t instanceof ServerPlayerEntity sp) sp.networkHandler.sendPacket(new EntityVelocityUpdateS2CPacket(sp));
+                break;
+            }
+            case "LIFESTEAL":
+                p.heal((float) a.amount);
+                w.spawnParticles(ParticleTypes.HEART, p.getX(), p.getY() + 1.5, p.getZ(), 4, 0.4, 0.4, 0.4, 0.0);
+                break;
+            case "LIGHTNING": {
+                Vec3d at;
+                LivingEntity t = victim != null ? victim : ("ENEMY".equals(a.target) ? nearestEnemy(w, p, Math.max(4, a.range)) : null);
+                if (t != null) at = t.getPos();
+                else at = p.raycast(Math.max(2, a.range), 1.0f, false).getPos();
+                ok = exec(p, String.format(Locale.ROOT, "summon minecraft:lightning_bolt %.3f %.3f %.3f", at.x, at.y, at.z));
+                break;
+            }
+            case "SUMMON": {
+                Vec3d at = p.raycast(Math.max(2, a.range), 1.0f, false).getPos();
+                String ent = a.entity == null || a.entity.isBlank() ? "minecraft:zombie" : a.entity;
+                for (int i = 0; i < Math.max(1, Math.min(20, a.count)); i++)
+                    exec(p, String.format(Locale.ROOT, "summon %s %.3f %.3f %.3f", ent, at.x, at.y, at.z));
+                break;
+            }
+            case "MESSAGE":
+                p.sendMessage(Text.literal(a.text.replace('&', '§')), true);
+                break;
             case "COMMAND":
-                ok = command(p, a);
+                ok = exec(p, a.command == null ? "" : a.command);
                 break;
             default:
                 ok = false;
         }
-        if (ok) sound(w, p.getPos(), a.sound);
+        if (ok && a.trigger != 4) sound(w, p.getPos(), a.sound);
         return ok;
     }
 
-    // ===================== typy umiejętności =====================
+    // ===================== cele =====================
+
+    static LivingEntity target(ServerPlayerEntity p, ServerWorld w, Ability a, LivingEntity victim, String def) {
+        if (victim != null) return victim;
+        String t = a.target == null || a.target.isEmpty() ? def : a.target;
+        if ("SELF".equals(t)) return p;
+        if ("AIM".equals(t)) {
+            LivingEntity e = aimed(w, p, Math.max(4, a.range));
+            return e != null ? e : nearestEnemy(w, p, Math.min(6, Math.max(4, a.range)));
+        }
+        return nearestEnemy(w, p, Math.max(4, a.range));
+    }
+
+    static LivingEntity aimed(ServerWorld w, ServerPlayerEntity p, double range) {
+        Vec3d eye = p.getEyePos(), look = p.getRotationVec(1.0f);
+        List<LivingEntity> es = w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(range), e -> e != p && e.isAlive());
+        LivingEntity best = null;
+        double bd = 0.95;
+        for (LivingEntity e : es) {
+            Vec3d to = e.getPos().add(0, e.getHeight() / 2, 0).subtract(eye);
+            double dist = to.length();
+            if (dist > range || dist < 0.01) continue;
+            double dot = to.normalize().dotProduct(look);
+            if (dot > bd) {
+                bd = dot;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    static LivingEntity nearestEnemy(ServerWorld w, ServerPlayerEntity p, double r) {
+        List<LivingEntity> es = w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(r), e -> e != p && e.isAlive());
+        LivingEntity best = null;
+        double bd = Double.MAX_VALUE;
+        for (LivingEntity e : es) {
+            double d = p.squaredDistanceTo(e);
+            if (d < bd) {
+                bd = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    // ===================== pociski =====================
 
     static boolean launch(ServerPlayerEntity p, ServerWorld w, Ability a) {
         Vec3d eye = p.getEyePos(), look = p.getRotationVec(1.0f);
@@ -139,27 +254,36 @@ public final class AbilityRuntime {
         } else {
             origin = eye.add(look.multiply(0.8)).add(0, -0.25, 0);
         }
-        Vec3d target;
+        Vec3d targetPos;
         if ("ENEMY".equals(a.target)) {
             LivingEntity e = nearestEnemy(w, p, Math.max(4, a.range));
-            target = e != null ? e.getPos().add(0, e.getHeight() * 0.6, 0) : eye.add(look.multiply(a.range));
+            targetPos = e != null ? e.getPos().add(0, e.getHeight() * 0.6, 0) : eye.add(look.multiply(a.range));
         } else if ("SELF".equals(a.target)) {
-            target = eye;
+            targetPos = eye;
         } else {
-            HitResult hr = p.raycast(Math.max(2, a.range), 1.0f, false);
-            target = hr.getPos();
+            targetPos = p.raycast(Math.max(2, a.range), 1.0f, false).getPos();
         }
-        if ("SKY".equals(a.origin)) origin = target.add(0, 8, 0);
-        Vec3d dir = target.subtract(origin);
+        if ("SKY".equals(a.origin)) origin = targetPos.add(0, 8, 0);
+        Vec3d dir = targetPos.subtract(origin);
         if (dir.lengthSquared() < 1e-4) dir = look;
         dir = dir.normalize();
-        Proj pr = new Proj();
-        pr.w = w;
-        pr.pos = origin;
-        pr.vel = dir.multiply(Math.max(0.05, a.speed));
-        pr.owner = p;
-        pr.ab = a;
-        projs.add(pr);
+        int shots = Math.max(1, Math.min(16, a.shots));
+        double j = Math.toRadians(Math.max(0, a.spread));
+        for (int s = 0; s < shots; s++) {
+            Vec3d d = dir;
+            if (shots > 1 || j > 0) {
+                d = dir.add((Math.random() - 0.5) * 2 * j, (Math.random() - 0.5) * 2 * j, (Math.random() - 0.5) * 2 * j);
+                if (d.lengthSquared() < 1e-6) d = dir;
+                d = d.normalize();
+            }
+            Proj pr = new Proj();
+            pr.w = w;
+            pr.pos = origin;
+            pr.vel = d.multiply(Math.max(0.05, a.speed));
+            pr.owner = p;
+            pr.ab = a;
+            projs.add(pr);
+        }
         return true;
     }
 
@@ -183,43 +307,6 @@ public final class AbilityRuntime {
         return best == null ? null : Vec3d.ofCenter(best).add(0, 0.6, 0);
     }
 
-    static LivingEntity nearestEnemy(ServerWorld w, ServerPlayerEntity p, double r) {
-        List<LivingEntity> es = w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(r), e -> e != p && e.isAlive());
-        LivingEntity best = null;
-        double bd = Double.MAX_VALUE;
-        for (LivingEntity e : es) {
-            double d = p.squaredDistanceTo(e);
-            if (d < bd) {
-                bd = d;
-                best = e;
-            }
-        }
-        return best;
-    }
-
-    static boolean potion(ServerPlayerEntity p, ServerWorld w, Ability a) {
-        Optional<RegistryEntry.Reference<StatusEffect>> o;
-        try {
-            o = Registries.STATUS_EFFECT.getEntry(Identifier.of(a.effect));
-        } catch (Exception e) {
-            o = Optional.empty();
-        }
-        if (o.isEmpty()) {
-            p.sendMessage(Text.literal("§cNieznany efekt: " + a.effect), true);
-            return false;
-        }
-        LivingEntity t = p;
-        if (!"SELF".equals(a.target)) {
-            t = nearestEnemy(w, p, Math.max(4, a.range));
-            if (t == null) {
-                p.sendMessage(Text.literal("§cBrak celu w pobliżu"), true);
-                return false;
-            }
-        }
-        t.addStatusEffect(new StatusEffectInstance(o.get(), Math.max(1, a.seconds) * 20, Math.max(0, a.amplifier)));
-        return true;
-    }
-
     static void aoe(ServerPlayerEntity p, ServerWorld w, Ability a) {
         double r = Math.max(1, a.range);
         List<LivingEntity> es = w.getEntitiesByClass(LivingEntity.class, p.getBoundingBox().expand(r), e -> e != p && e.isAlive());
@@ -236,8 +323,8 @@ public final class AbilityRuntime {
         }
     }
 
-    static boolean command(ServerPlayerEntity p, Ability a) {
-        String cmd = a.command == null ? "" : a.command.trim();
+    static boolean exec(ServerPlayerEntity p, String cmd) {
+        cmd = cmd == null ? "" : cmd.trim();
         if (cmd.startsWith("/")) cmd = cmd.substring(1);
         if (cmd.isEmpty()) return false;
         MinecraftServer srv = p.getServer();
@@ -246,7 +333,15 @@ public final class AbilityRuntime {
         return true;
     }
 
-    // ===================== cząstki / dźwięk =====================
+    // ===================== cząstki / dźwięk / efekty =====================
+
+    static Optional<RegistryEntry.Reference<StatusEffect>> effect(String id) {
+        try {
+            return Registries.STATUS_EFFECT.getEntry(Identifier.of(id));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
 
     static ParticleEffect particle(String id) {
         try {
@@ -266,9 +361,9 @@ public final class AbilityRuntime {
         }
     }
 
-    // ===================== tick: pociski i plamy =====================
+    // ===================== tick =====================
 
-    public static void tick() {
+    public static void tick(MinecraftServer server) {
         Iterator<Proj> it = projs.iterator();
         while (it.hasNext()) {
             Proj pr = it.next();
@@ -290,6 +385,15 @@ public final class AbilityRuntime {
                 alive = false;
             }
             if (!alive) zi.remove();
+        }
+        if (server.getTicks() % 10 == 0) {
+            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                try {
+                    trigger(p, p.getMainHandStack(), 4, null);
+                    trigger(p, p.getOffHandStack(), 4, null);
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
@@ -327,6 +431,12 @@ public final class AbilityRuntime {
         Vec3d at;
         if (e != null) {
             e.damage(w, w.getDamageSources().playerAttack(pr.owner), (float) a.damage);
+            if (a.hitFire > 0) e.setOnFireFor((float) a.hitFire);
+            if (a.hitEffect != null && !a.hitEffect.isBlank()) {
+                Optional<RegistryEntry.Reference<StatusEffect>> o = effect(a.hitEffect);
+                if (o.isPresent())
+                    e.addStatusEffect(new StatusEffectInstance(o.get(), Math.max(1, a.hitEffectSec) * 20, Math.max(0, a.amplifier)));
+            }
             at = e.getPos();
         } else {
             Vec3d back = pr.vel.lengthSquared() > 1e-6 ? pr.vel.normalize().multiply(0.6) : Vec3d.ZERO;
@@ -334,6 +444,7 @@ public final class AbilityRuntime {
         }
         w.spawnParticles(particle(a.particle), at.x, at.y + 0.2, at.z, 20, 0.4, 0.2, 0.4, 0.05);
         sound(w, at, a.sound);
+        if (a.explosion > 0) w.createExplosion(null, at.x, at.y, at.z, (float) a.explosion, World.ExplosionSourceType.NONE);
         if (a.puddleSec > 0) {
             Zone z = new Zone();
             z.w = w;

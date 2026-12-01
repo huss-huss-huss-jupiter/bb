@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-/** Biblioteka przedmiotów (nazwa, lore, CustomModelData, model, umiejętności). Zapis: blockbench/items.json */
+/** Biblioteka przedmiotów (nazwa, lore, CustomModelData, model, statystyki, umiejętności). Zapis: blockbench/items.json */
 public final class ItemStore {
     static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     public static final List<ItemDef> defs = new ArrayList<>();
@@ -17,10 +17,10 @@ public final class ItemStore {
 
     public static final class Ability {
         public String name = "Umiejętność";
-        /** 0 = PPM, 1 = Shift+PPM, 2 = LPM (uderzenie) */
+        /** 0 PPM, 1 Shift+PPM, 2 LPM (uderzenie), 3 trafienie wroga, 4 pasywnie w ręce (co 0,5 s) */
         public int trigger = 0;
         public double cooldown = 5;
-        /** PROJECTILE, DASH, HEAL, POTION, AOE, COMMAND */
+        /** PROJECTILE, DASH, TELEPORT, HEAL, POTION, AOE, IGNITE, LAUNCH, LIFESTEAL, LIGHTNING, SUMMON, MESSAGE, COMMAND */
         public String type = "PROJECTILE";
         /** PLAYER, WATER, SKY */
         public String origin = "PLAYER";
@@ -30,9 +30,17 @@ public final class ItemStore {
         public String sound = "";
         public String effect = "speed";
         public String command = "";
+        public String text = "&bUmiejętność!";
+        public String entity = "minecraft:zombie";
         public double damage = 4, speed = 0.8, range = 25, hitRadius = 0.9, gravity = 0, power = 1.2, amount = 4;
         public int count = 6, seconds = 5, amplifier = 0;
+        public int shots = 1;
+        public double spread = 0, explosion = 0;
+        public String hitEffect = "";
+        public int hitEffectSec = 4, hitFire = 0;
         public double puddleSec = 0, puddleRadius = 2.5, puddleDmg = 2;
+        public double hunger = 0;
+        public boolean consume = false;
     }
 
     public static final class ItemDef {
@@ -42,6 +50,16 @@ public final class ItemStore {
         public String model = "";
         public int cmd = 1;
         public List<String> lore = new ArrayList<>();
+        public String rarity = "common";
+        public boolean glint = false;
+        public int maxStack = 0;
+        public int durability = 0;
+        public boolean unbreakable = false;
+        public boolean fireproof = false;
+        public double attackDamage = 0, attackSpeed = 0, moveSpeed = 0, maxHealth = 0, armor = 0;
+        public boolean food = false, alwaysEat = false;
+        public int nutrition = 4;
+        public double saturation = 2.4, eatSeconds = 1.6;
         public List<Ability> abilities = new ArrayList<>();
     }
 
@@ -75,6 +93,7 @@ public final class ItemStore {
         if (d.name == null) d.name = "";
         if (d.base == null || d.base.isBlank()) d.base = "minecraft:stick";
         if (d.model == null) d.model = "";
+        if (d.rarity == null) d.rarity = "common";
         if (d.lore == null) d.lore = new ArrayList<>();
         if (d.abilities == null) d.abilities = new ArrayList<>();
         d.abilities.removeIf(Objects::isNull);
@@ -122,6 +141,16 @@ public final class ItemStore {
         return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 
+    static String fnum(double v) {
+        return String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    static void attr(List<String> l, String idPart, String attr, double v, String op) {
+        if (Math.abs(v) < 1e-9) return;
+        l.add("{type:\"minecraft:" + attr + "\",id:\"bb:" + idPart + "\",amount:" + fnum(v) + "d,operation:\"" + op
+                + "\",slot:\"mainhand\"}");
+    }
+
     static String comps(ItemDef d, char sep) {
         StringBuilder sb = new StringBuilder();
         sb.append("custom_name").append(sep).append(snbt(jsonText(d.name)));
@@ -135,6 +164,27 @@ public final class ItemStore {
         }
         sb.append(",custom_model_data").append(sep).append("{floats:[").append(d.cmd).append("f]}");
         sb.append(",custom_data").append(sep).append("{bbitem:\"").append(d.id).append("\"}");
+        if (d.rarity != null && !d.rarity.isEmpty() && !d.rarity.equals("common"))
+            sb.append(",rarity").append(sep).append("\"").append(d.rarity).append("\"");
+        if (d.glint) sb.append(",enchantment_glint_override").append(sep).append("true");
+        int stack = d.durability > 0 ? 1 : d.maxStack;
+        if (stack > 0) sb.append(",max_stack_size").append(sep).append(stack);
+        if (d.durability > 0) sb.append(",max_damage").append(sep).append(d.durability);
+        if (d.unbreakable) sb.append(",unbreakable").append(sep).append("{}");
+        if (d.fireproof) sb.append(",damage_resistant").append(sep).append("{types:\"#minecraft:is_fire\"}");
+        List<String> at = new ArrayList<>();
+        attr(at, "atk", "attack_damage", d.attackDamage, "add_value");
+        attr(at, "spd", "attack_speed", d.attackSpeed, "add_value");
+        attr(at, "move", "movement_speed", d.moveSpeed / 100.0, "add_multiplied_base");
+        attr(at, "hp", "max_health", d.maxHealth, "add_value");
+        attr(at, "arm", "armor", d.armor, "add_value");
+        if (!at.isEmpty())
+            sb.append(",attribute_modifiers").append(sep).append("{modifiers:[").append(String.join(",", at)).append("]}");
+        if (d.food) {
+            sb.append(",food").append(sep).append("{nutrition:").append(d.nutrition).append(",saturation:")
+                    .append(fnum(d.saturation)).append("f,can_always_eat:").append(d.alwaysEat).append("}");
+            sb.append(",consumable").append(sep).append("{consume_seconds:").append(fnum(d.eatSeconds)).append("f}");
+        }
         return sb.toString();
     }
 

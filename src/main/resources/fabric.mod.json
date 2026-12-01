@@ -6,6 +6,7 @@
   "description": "Edytor modeli w stylu Blockbench w grze: Edit, Paint, Animate, Display. Otwierany Prawy Ctrl + U.",
   "authors": ["you"],
   "license": "MIT",
+  "icon": "assets/bbingame/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["pl.bbingame.BBMain"],

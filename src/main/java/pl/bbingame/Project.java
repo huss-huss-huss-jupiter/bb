@@ -11,6 +11,7 @@ public final class Project {
     public static final String[] SLOT_PL = {
             "3 os. prawa", "3 os. lewa", "1 os. prawa", "1 os. lewa",
             "Głowa", "GUI", "Ziemia", "Ramka"};
+    public static final int EMPTY = 0xFFB9B9C8;
     public static final double[] ZERO3 = {0, 0, 0};
     public static final double[] ONE3 = {1, 1, 1};
 
@@ -23,6 +24,7 @@ public final class Project {
     public final Map<String, Disp> disp = new LinkedHashMap<>();
 
     public Project() {
+        Arrays.fill(px, EMPTY);
         for (String s : SLOTS) disp.put(s, Disp.def(s));
     }
 
@@ -383,6 +385,7 @@ public final class Project {
         nw = Math.max(1, Math.min(1024, nw));
         nh = Math.max(1, Math.min(1024, nh));
         int[] n = new int[nw * nh];
+        Arrays.fill(n, EMPTY);
         for (int y = 0; y < Math.min(th, nh); y++)
             for (int x = 0; x < Math.min(tw, nw); x++) n[y * nw + x] = px[y * tw + x];
         tw = nw;

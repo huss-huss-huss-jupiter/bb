@@ -31,3 +31,9 @@ Skróty: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, LPM/PPM obrót kamery, ŚPM przes
 - Przyciski: Eksport + włącz paczkę (BB_models włącza się sama), /bbgive, /give, Połóż: display, Połóż: item (kopiują komendę do schowka).
 - Dane: `.minecraft/blockbench/items.json`.
 - Umiejętności działają w świecie jednoosobowym i na serwerze Fabric z tym modem.
+
+## Nowości
+- Nowy wygląd (ciemny motyw, zaokrąglone karty), ekran Przedmioty z zakładkami: Ogólne, Opis, Statystyki, Umiejętności, Komendy.
+- Klawiatura ekranowa (przycisk "Klaw: ON/OFF") do pisania na telefonie (Pojav).
+- Przedmioty: rzadkość, połysk, stack, wytrzymałość, atrybuty, jedzenie; umiejętności: pocisk, doskok, teleport, leczenie, mikstura, AOE, podpalenie, podrzut, kradzież życia, piorun, przywołanie, wiadomość, komenda.
+- Nowa tekstura jest domyślnie szara (nie przezroczysta), więc model widać w grze po eksporcie.

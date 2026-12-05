@@ -14,7 +14,13 @@ import java.util.function.*;
 public class ItemsScreen extends EditorScreen {
     static int selDef = 0, selAb = 0, tab = 0, lineSel = -1, contScroll = 0, sideScroll = 0;
 
-    static final String[] TABS = {"Ogólne", "Opis", "Statystyki", "Umiejętności", "Komendy"};
+    static final String[] TABS = {"Ogólne", "Opis", "Staty", "Moce", "Komendy", "One Piece", "Generator", "Serwer"};
+    static final Random RND = new Random();
+    static String genPrompt = "";
+    static int genPower = 3;
+    static String genStyle = "auto";
+    static boolean genModels = true;
+    static String lastSha = "";
     static final String[] BASES = {"minecraft:stick", "minecraft:paper", "minecraft:blaze_rod", "minecraft:bone",
             "minecraft:diamond_sword", "minecraft:iron_sword", "minecraft:golden_sword", "minecraft:netherite_sword",
             "minecraft:carrot_on_a_stick", "minecraft:nether_star", "minecraft:amethyst_shard", "minecraft:feather"};
@@ -372,7 +378,15 @@ public class ItemsScreen extends EditorScreen {
         contentFrom = ws.size();
         ItemDef d = def();
         int top = regTop() + 2;
-        if (d == null) {
+        if (tab >= 5) {
+            int ye;
+            switch (tab) {
+                case 5: ye = tabOnePiece(contX(), top, contW()); break;
+                case 6: ye = tabGenerator(contX(), top, contW()); break;
+                default: ye = tabServer(contX(), top, contW()); break;
+            }
+            contentH = ye - regTop() + 6;
+        } else if (d == null) {
             cx = contX();
             cw = contW();
             cardTop = top;
@@ -456,6 +470,8 @@ public class ItemsScreen extends EditorScreen {
         });
         y = rStep(y, "CustomModelData", () -> d.cmd, v -> d.cmd = (int) v, 1, true);
         y = rInfo(y, "Ten sam item bazowy + inny CMD = inny model.");
+        y = rStr(y, "Permisja (opcj.)", () -> d.perm, v -> d.perm = v.trim());
+        y = rInfo(y, "Np. vip.gumgum - tylko gracze z tą permisją użyją mocy.");
         y = end(y);
         y = begin(x, y, w, "Wygląd i wytrzymałość");
         y = rVals(y, "Rzadkość (kolor nazwy)", RAR, RAR_PL, () -> d.rarity, v -> d.rarity = v);
@@ -846,6 +862,160 @@ public class ItemsScreen extends EditorScreen {
         y += 26;
         y = rInfo(y, "Eksport sam zapisuje aktualny model z edytora.");
         y = rInfo(y, "Folder: resourcepacks/BB_models (w folderze gry).");
+        return end(y);
+    }
+
+    // ===================== zakładka: One Piece =====================
+    void addDef(ItemDef d) {
+        d.id = uniqueId(strip(d.name), null);
+        d.cmd = ItemStore.nextCmd();
+        ItemStore.defs.add(d);
+        selDef = ItemStore.defs.size() - 1;
+        selAb = 0;
+    }
+
+    void addAnimPreset(int kind) {
+        Project.Bone b = selBone != null ? selBone : (!P.bones.isEmpty() ? P.bones.get(0) : null);
+        if (b == null) {
+            toast("Model nie ma kości - dodaj kość w edytorze (Edit)");
+            return;
+        }
+        Project.Anim a = new Project.Anim();
+        Project.BoneAnim ba = a.get(b.name, true);
+        if (kind == 0) {
+            a.name = "obrót";
+            a.length = 4;
+            ba.rot.add(key(0, 0, 0, 0, false));
+            ba.rot.add(key(4, 0, 360, 0, false));
+        } else if (kind == 1) {
+            a.name = "unoszenie";
+            a.length = 2;
+            ba.pos.add(key(0, 0, 0, 0, true));
+            ba.pos.add(key(1, 0, 2, 0, true));
+            ba.pos.add(key(2, 0, 0, 0, true));
+        } else {
+            a.name = "pulsowanie";
+            a.length = 1.2;
+            ba.scl.add(key(0, 1, 1, 1, true));
+            ba.scl.add(key(0.6, 1.15, 1.15, 1.15, true));
+            ba.scl.add(key(1.2, 1, 1, 1, true));
+        }
+        a.name = P.anims.stream().anyMatch(x -> x.name.equals(a.name)) ? a.name + P.anims.size() : a.name;
+        P.anims.add(a);
+        toast("Dodano animację \"" + a.name + "\" (kość: " + b.name + "). Zobacz w trybie Animate.");
+    }
+
+    static Project.Key key(double t, double x, double y, double z, boolean smooth) {
+        Project.Key k = new Project.Key();
+        k.time = t;
+        k.v = new double[]{x, y, z};
+        k.smooth = smooth;
+        return k;
+    }
+
+    int tabOnePiece(int x, int y, int w) {
+        y = begin(x, y, w, "Owoce Diabła (dodają gotowy przedmiot z mocami)");
+        for (int i = 0; i < OnePiece.FRUITS.length; i++) {
+            final int ii = i;
+            add(new Lbl(cx + 10, y + 4, () -> OnePiece.FRUITS[ii], Ui.TEXT));
+            add(new Btn(cx + cw - 90, y, 80, 16, () -> "+ Dodaj", () -> {
+                addDef(OnePiece.fruit(ii));
+                toast("Dodano: " + strip(OnePiece.fruit(ii).name) + " (edytuj w Ogólne / Moce)");
+                needRebuild = true;
+            }, null).style(2));
+            y += 22;
+        }
+        add(new Btn(cx + 10, y, cw - 20, 18, () -> "Dodaj wszystkie owoce", () -> {
+            for (int i = 0; i < OnePiece.FRUITS.length; i++) addDef(OnePiece.fruit(i));
+            toast("Dodano " + OnePiece.FRUITS.length + " owoców");
+            needRebuild = true;
+        }, null));
+        y += 24;
+        y = end(y);
+        y = begin(x, y, w, "Moce (Haki, Rokushiki) - dodaj do zaznaczonego przedmiotu");
+        y = rDrop(y, "Dodaj moc", () -> "wybierz...", () -> Arrays.asList(OnePiece.POWERS), i -> {
+            ItemDef d = def();
+            if (d == null) {
+                toast("Najpierw zaznacz lub dodaj przedmiot");
+                return;
+            }
+            d.abilities.add(OnePiece.power(i));
+            selAb = d.abilities.size() - 1;
+            toast("Dodano moc: " + OnePiece.POWERS[i] + " (zakładka Moce)");
+        });
+        y = end(y);
+        y = begin(x, y, w, "Animacje modelu (szablony)");
+        int bw = (cw - 28) / 3;
+        String[] an = {"Obrót", "Unoszenie", "Pulsowanie"};
+        for (int i = 0; i < 3; i++) {
+            final int ii = i;
+            add(new Btn(cx + 10 + i * (bw + 4), y, bw, 18, () -> an[ii], () -> addAnimPreset(ii), null));
+        }
+        y += 24;
+        y = rInfo(y, "Animacje widać w edytorze (Animate). W grze modele przedmiotów się nie animują.");
+        return end(y);
+    }
+
+    // ===================== zakładka: Generator =====================
+    void generate(int n) {
+        List<String> models = genModels ? models() : new ArrayList<>();
+        for (int i = 0; i < n; i++) addDef(ItemGenerator.generate(genPrompt, genPower, genStyle, models, RND));
+        toast("Wygenerowano " + n + " przedmiotów. Razem w bibliotece: " + ItemStore.defs.size());
+        needRebuild = true;
+    }
+
+    int tabGenerator(int x, int y, int w) {
+        y = begin(x, y, w, "Generator przedmiotów (bez limitu, działa lokalnie)");
+        y = rStr(y, "Opis (np. ognisty miecz)", () -> genPrompt, v -> genPrompt = v);
+        y = rStep(y, "Poziom mocy (1-5)", () -> genPower, v -> genPower = (int) clampD(v, 1, 5), 1, true);
+        y = rDrop(y, "Żywioł / styl", () -> genStyle, () -> Arrays.asList(ItemGenerator.STYLES), i -> genStyle = ItemGenerator.STYLES[i]);
+        y = rTog(y, "Losowy model z zapisanych", () -> genModels, v -> genModels = v);
+        int bw = (cw - 32) / 4;
+        int[] counts = {1, 5, 20, 50};
+        for (int i = 0; i < 4; i++) {
+            final int n = counts[i];
+            add(new Btn(cx + 10 + i * (bw + 4), y, bw, 20, () -> "Generuj " + n, () -> generate(n), null).style(2));
+        }
+        y += 26;
+        y = rInfo(y, "Rozpoznaje słowa: ogień, woda, lód, piorun, ciemność, światło, natura, krew, miecz, owoc...");
+        y = rInfo(y, "Używa gotowych umiejętności moda i Twoich zapisanych modeli. Wynik edytujesz w zakładkach.");
+        y = rInfo(y, "To generator oparty na regułach (nie jest połączony z zewnętrznym AI).");
+        return end(y);
+    }
+
+    // ===================== zakładka: Serwer =====================
+    int tabServer(int x, int y, int w) {
+        y = begin(x, y, w, "Uprawnienia i dziennik (komendy w grze)");
+        y = cmdRow(y, "Daj graczowi prawo do /bbgive", () -> "/bbperm give Nick bb.give");
+        y = cmdRow(y, "Zabierz graczowi używanie przedmiotów", () -> "/bbperm deny Nick bb.use");
+        y = cmdRow(y, "Prawo dla wszystkich (domyślne)", () -> "/bbperm default add bb.use");
+        y = cmdRow(y, "Zobacz co robią gracze (ostatnie 20)", () -> "/bblog 20");
+        y = rInfo(y, "Node'y: bb.use (moce, domyślnie dla wszystkich), bb.give, bb.log, bb.admin, bb.*");
+        y = rInfo(y, "Operatorzy (poziom 3+) mają wszystko. Własna permisja per przedmiot: zakładka Ogólne.");
+        y = end(y);
+        y = begin(x, y, w, "Paczka zasobów dla serwera (gracze pobiorą ją sami)");
+        add(new Btn(cx + 10, y, cw - 20, 20, () -> "Eksport ZIP dla serwera + SHA-1", () -> {
+            try {
+                ProjectIO.saveModel(P);
+                ItemStore.save();
+                ProjectIO.exportAll(ItemStore.defs);
+                lastSha = ProjectIO.exportServerZip();
+                toast("Zapisano resourcepacks/BB_models_server.zip\nSHA-1: " + lastSha, 15000);
+            } catch (Exception e) {
+                toast("Błąd ZIP: " + e, 10000);
+            }
+        }, null).style(2));
+        y += 26;
+        add(new Btn(cx + 10, y, cw - 20, 20, () -> "Kopiuj linie do server.properties", () -> {
+            if (lastSha.isEmpty()) {
+                toast("Najpierw zrób Eksport ZIP");
+                return;
+            }
+            copy("resource-pack=WKLEJ_LINK_DO_ZIP\nresource-pack-sha1=" + lastSha + "\nrequire-resource-pack=true");
+        }, null));
+        y += 26;
+        y = rInfo(y, "1) Wgraj ZIP na hosting z linkiem bezpośrednim. 2) Wklej link w server.properties.");
+        y = rInfo(y, "Na serwer: ten sam jar w mods + blockbench/items.json (+ permissions.json).");
         return end(y);
     }
 

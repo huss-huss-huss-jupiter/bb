@@ -78,6 +78,8 @@ public class EditorScreen extends Screen {
     boolean gizmoOk;
     double gx, gy;
     final double[] hx = new double[3], hy = new double[3], svx = new double[3], svy = new double[3];
+    final double[] nhx = new double[3], nhy = new double[3], pStart3 = new double[3];
+    boolean gNeg;
     int vdrag = 0, gAxis = -1;
     double gStart, gMx0, gMy0, lastMx, lastMy;
     int lastTx = -9999, lastTy = -9999;
@@ -1338,6 +1340,17 @@ public class EditorScreen extends Screen {
         add(new Btn(bx + 54, by, 52, 14, () -> "Przesuń", () -> camMode = camMode == 2 ? 0 : 2, () -> camMode == 2));
         add(new Btn(bx + 108, by, 20, 14, () -> "+", () -> zoom = clampD(zoom * 1.25, 0.5, 60), null));
         add(new Btn(bx + 130, by, 20, 14, () -> "-", () -> zoom = clampD(zoom / 1.25, 0.5, 60), null));
+        int by2 = by + 18;
+        String[] vn = {"Przód", "Tył", "Wsch.", "Zach.", "Góra", "3D"};
+        final double[][] vv = {{180, 0}, {0, 0}, {270, 0}, {90, 0}, {180, 89}, {215, 25}};
+        for (int i = 0; i < vn.length; i++) {
+            final int ii = i;
+            final String lab = vn[i];
+            add(new Btn(bx + i * 38, by2, 36, 14, () -> lab, () -> {
+                yaw = vv[ii][0];
+                pitch = vv[ii][1];
+            }, null));
+        }
     }
 
     void viewTools() {
@@ -2213,6 +2226,8 @@ public class EditorScreen extends Screen {
                     }
                     hx[ax] = gx + dx / L * 40;
                     hy[ax] = gy + dy / L * 40;
+                    nhx[ax] = gx - dx / L * 40;
+                    nhy[ax] = gy - dy / L * 40;
                     ov.line(gx, gy, hx[ax], hy[ax], 2, AXC[ax]);
                     if (tool == 1) {
                         ov.quad(hx[ax], hy[ax] - 5, hx[ax] + 5, hy[ax], hx[ax], hy[ax] + 5, hx[ax] - 5, hy[ax], AXC[ax]);
@@ -2220,7 +2235,13 @@ public class EditorScreen extends Screen {
                         ov.rect(hx[ax] - 4, hy[ax] - 4, hx[ax] + 4, hy[ax] + 4, AXC[ax]);
                         if (tool == 2) ov.rect(hx[ax] - 2, hy[ax] - 2, hx[ax] + 2, hy[ax] + 2, 0xFF202020);
                     }
+                    if (tool == 2 && mode == Mode.EDIT && selCube != null) {
+                        ov.line(gx, gy, nhx[ax], nhy[ax], 2, AXC[ax]);
+                        ov.rect(nhx[ax] - 4, nhy[ax] - 4, nhx[ax] + 4, nhy[ax] + 4, Ui.mix(AXC[ax], 0xFFFFFFFF, 0.45));
+                        ov.rect(nhx[ax] - 2, nhy[ax] - 2, nhx[ax] + 2, nhy[ax] + 2, 0xFF202020);
+                    }
                 }
+                if (tool == 0) ov.rect(gx - 6, gy - 6, gx + 6, gy + 6, 0x55FFFFFF);
                 ov.rect(gx - 3, gy - 3, gx + 3, gy + 3, 0xFFFFFFFF);
                 gizmoOk = true;
             }
@@ -2231,10 +2252,10 @@ public class EditorScreen extends Screen {
 
         String hint = disp ? "Display: " + Project.SLOT_PL[dispSlot]
                 : mode == Mode.PAINT ? "Paint: LPM maluj po modelu lub po teksturze (prawy panel)" : "";
-        if (!hint.isEmpty()) c.drawText(textRenderer, hint, x0 + 6, y0 + 42, 0xFFAAAAAA, false);
+        if (!hint.isEmpty()) c.drawText(textRenderer, hint, x0 + 6, y0 + 60, 0xFFAAAAAA, false);
         if (mode == Mode.ANIMATE) {
             Anim a = curAnim();
-            if (a != null) c.drawText(textRenderer, a.name + "  " + String.format(Locale.ROOT, "%.2f/%.2fs", animTime, a.length), x0 + 6, y0 + 42, 0xFFAAAAAA, false);
+            if (a != null) c.drawText(textRenderer, a.name + "  " + String.format(Locale.ROOT, "%.2f/%.2fs", animTime, a.length), x0 + 6, y0 + 60, 0xFFAAAAAA, false);
         }
     }
 
@@ -2341,10 +2362,33 @@ public class EditorScreen extends Screen {
                     return true;
                 }
                 if (mode == Mode.EDIT || mode == Mode.ANIMATE) {
+                    if (gizmoOk && tool == 0 && Math.hypot(dmx - gx, dmy - gy) < 8) {
+                        for (int i = 0; i < 3; i++) pStart3[i] = pget(0, i);
+                        gMx0 = dmx;
+                        gMy0 = dmy;
+                        pushUndo();
+                        vdrag = 5;
+                        return true;
+                    }
+                    if (gizmoOk && tool == 2 && mode == Mode.EDIT && selCube != null) {
+                        for (int ax = 0; ax < 3; ax++) {
+                            if (Math.hypot(dmx - nhx[ax], dmy - nhy[ax]) < 9) {
+                                gAxis = ax;
+                                gNeg = true;
+                                gStart = selCube.from[ax];
+                                gMx0 = dmx;
+                                gMy0 = dmy;
+                                pushUndo();
+                                vdrag = 1;
+                                return true;
+                            }
+                        }
+                    }
                     if (gizmoOk) {
                         for (int ax = 0; ax < 3; ax++) {
                             if (Math.hypot(dmx - hx[ax], dmy - hy[ax]) < 9) {
                                 gAxis = ax;
+                                gNeg = false;
                                 gStart = pget(tool, ax);
                                 gMx0 = dmx;
                                 gMy0 = dmy;
@@ -2394,6 +2438,8 @@ public class EditorScreen extends Screen {
             cam[2] += w[2];
         } else if (vdrag == 1) {
             gizmoDrag(dmx, dmy);
+        } else if (vdrag == 5) {
+            planeDrag(dmx, dmy);
         } else if (vdrag == 4) {
             Hit h = pick(dmx, dmy);
             if (h != null) {
@@ -2410,8 +2456,28 @@ public class EditorScreen extends Screen {
         return true;
     }
 
+    /** Przesuwanie w płaszczyźnie widoku (przeciągnięcie środkowej kropki). */
+    void planeDrag(double dmx, double dmy) {
+        double[] u = {(dmx - gMx0) / vs, -(dmy - gMy0) / vs, 0};
+        M inv = M.ry(-yaw).mul(M.rx(-pitch));
+        double[] w = inv.p(u[0], u[1], u[2]);
+        double stp = mode == Mode.ANIMATE ? 0.5 : snap;
+        for (int i = 0; i < 3; i++) {
+            double v = Math.round((pStart3[i] + w[i]) / stp) * stp;
+            pset(0, i, Math.round(v * 1000) / 1000.0);
+        }
+    }
+
     void gizmoDrag(double dmx, double dmy) {
         double dx = dmx - gMx0, dy = dmy - gMy0, v;
+        if (gNeg && selCube != null) {
+            double L2n = svx[gAxis] * svx[gAxis] + svy[gAxis] * svy[gAxis];
+            double dd = L2n < 0.25 ? dx / vs : (dx * svx[gAxis] + dy * svy[gAxis]) / L2n;
+            double nv = Math.round((gStart + dd) / snap) * snap;
+            nv = Math.min(nv, selCube.to[gAxis]);
+            selCube.from[gAxis] = Math.round(nv * 1000) / 1000.0;
+            return;
+        }
         if (tool == 1) {
             double ux = hx[gAxis] - gx, uy = hy[gAxis] - gy, L = Math.hypot(ux, uy);
             if (L < 1e-6) L = 1;

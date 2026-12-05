@@ -77,6 +77,16 @@ public final class AbilityRuntime {
         MinecraftServer srv = p.getServer();
         if (srv == null) return;
         int now = srv.getTicks();
+        boolean hasAbilityForTrigger = false;
+        for (Ability x : d.abilities) if (x.trigger == trig) hasAbilityForTrigger = true;
+        if (!hasAbilityForTrigger) return;
+        if (!Perm.has(p, "bb.use") || (d.perm != null && !d.perm.isBlank() && !Perm.has(p, d.perm))) {
+            if (trig != 4) {
+                p.sendMessage(Text.literal("§cNie masz uprawnień do tego przedmiotu."), true);
+                ActivityLog.add(p.getName().getString() + " - BRAK UPRAWNIEŃ do " + id);
+            }
+            return;
+        }
         for (int i = 0; i < d.abilities.size(); i++) {
             Ability a = d.abilities.get(i);
             if (a.trigger != trig) continue;
@@ -90,11 +100,16 @@ public final class AbilityRuntime {
                 continue;
             }
             if (run(p, a, victim)) {
+                if (trig != 4) ActivityLog.add(p.getName().getString() + " użył \"" + strip(a.name) + "\" (" + id + ")");
                 m.put(key, now + (int) Math.round(a.cooldown * 20));
                 if (a.hunger > 0) p.addExhaustion((float) a.hunger);
                 if (a.consume) st.decrement(1);
             }
         }
+    }
+
+    static String strip(String s) {
+        return s == null ? "" : s.replaceAll("&.", "");
     }
 
     static boolean run(ServerPlayerEntity p, Ability a, LivingEntity victim) {

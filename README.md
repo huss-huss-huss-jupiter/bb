@@ -37,3 +37,9 @@ Skróty: Ctrl+Z / Ctrl+Y, Ctrl+S, Ctrl+D, Del, LPM/PPM obrót kamery, ŚPM przes
 - Klawiatura ekranowa (przycisk "Klaw: ON/OFF") do pisania na telefonie (Pojav).
 - Przedmioty: rzadkość, połysk, stack, wytrzymałość, atrybuty, jedzenie; umiejętności: pocisk, doskok, teleport, leczenie, mikstura, AOE, podpalenie, podrzut, kradzież życia, piorun, przywołanie, wiadomość, komenda.
 - Nowa tekstura jest domyślnie szara (nie przezroczysta), więc model widać w grze po eksporcie.
+
+## Etap 2
+- Uprawnienia: /bbperm give|deny|remove <gracz> <node>, /bbperm list, /bbperm default add|remove <node>; node'y: bb.use, bb.give, bb.log, bb.admin, bb.* oraz własna permisja per przedmiot. OP (poziom 3+) ma wszystko.
+- Dziennik aktywności: /bblog [ile] (plik blockbench/activity.log).
+- Zakładka One Piece (owoce, moce, animacje), Generator przedmiotów, Serwer (ZIP paczki + SHA-1 do server.properties).
+- Edytor: widoki Przód/Tył/Wsch./Zach./Góra/3D, rozciąganie w obie strony (Skala), przesuwanie w płaszczyźnie widoku (kropka środkowa).

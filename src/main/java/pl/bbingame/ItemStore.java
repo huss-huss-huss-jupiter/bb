@@ -48,6 +48,8 @@ public final class ItemStore {
         public String name = "&bNowy przedmiot";
         public String base = "minecraft:stick";
         public String model = "";
+        /** Opcjonalna permisja potrzebna do użycia umiejętności (np. "vip.gumgum"). Pusta = tylko bb.use */
+        public String perm = "";
         public int cmd = 1;
         public List<String> lore = new ArrayList<>();
         public String rarity = "common";
@@ -93,6 +95,7 @@ public final class ItemStore {
         if (d.name == null) d.name = "";
         if (d.base == null || d.base.isBlank()) d.base = "minecraft:stick";
         if (d.model == null) d.model = "";
+        if (d.perm == null) d.perm = "";
         if (d.rarity == null) d.rarity = "common";
         if (d.lore == null) d.lore = new ArrayList<>();
         if (d.abilities == null) d.abilities = new ArrayList<>();

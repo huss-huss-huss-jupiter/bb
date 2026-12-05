@@ -13,7 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.security.MessageDigest;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** Zapis/odczyt .bbmodel (kompatybilny z Blockbench), PNG i eksport paczki zasobów 1.21.4. */
 public final class ProjectIO {
@@ -561,6 +565,27 @@ public final class ProjectIO {
             Files.writeString(mcItems.resolve(name + ".json"), GSON.toJson(top));
         }
         return ids;
+    }
+
+    /** Pakuje paczkę do resourcepacks/BB_models_server.zip i zwraca SHA-1 (do server.properties). */
+    public static String exportServerZip() throws Exception {
+        Path root = packDir();
+        Path zip = root.getParent().resolve("BB_models_server.zip");
+        List<Path> files;
+        try (Stream<Path> st = Files.walk(root)) {
+            files = st.filter(Files::isRegularFile).sorted().collect(Collectors.toList());
+        }
+        try (ZipOutputStream zo = new ZipOutputStream(Files.newOutputStream(zip))) {
+            for (Path f : files) {
+                zo.putNextEntry(new ZipEntry(root.relativize(f).toString().replace('\\', '/')));
+                Files.copy(f, zo);
+                zo.closeEntry();
+            }
+        }
+        byte[] h = MessageDigest.getInstance("SHA-1").digest(Files.readAllBytes(zip));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : h) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     static double cl(double v) {

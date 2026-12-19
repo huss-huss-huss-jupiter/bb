@@ -1,0 +1,43 @@
+name: FortniteMC
+version: '${project.version}'
+main: pl.fortnitemc.FortniteMC
+api-version: '1.21'
+authors: [FortniteMC]
+description: Fortnite-style Battle Royale, 3D locker, Creative islands and Hype ranking.
+softdepend: [ItemsAdder, SkinsRestorer, Citizens, Multiverse-Core]
+commands:
+  szafka:
+    description: Otwiera szafkę 3D.
+    usage: /szafka
+    permission: fortnitemc.use
+  szafkaadmin:
+    description: Ustawia lokalizacje szafki.
+    usage: /szafkaadmin <camera|pedestal|lobby>
+    permission: fortnitemc.admin
+  startmecz:
+    description: Rozpoczyna mecz Battle Royale.
+    usage: /startmecz [stop]
+    permission: fortnitemc.admin
+  bradmin:
+    description: Administracja areny Battle Royale.
+    usage: /bradmin <bus_start|bus_end|zone_center|add_chest|add_van|remove_chest|remove_van|status|reload>
+    permission: fortnitemc.admin
+  kreator:
+    description: Tworzy / otwiera Twoją wyspę Creative.
+    usage: /kreator
+    permission: fortnitemc.use
+  zapros:
+    description: Zaprasza gracza na wyspę lub akceptuje zaproszenie.
+    usage: /zapros <gracz|akceptuj>
+    permission: fortnitemc.use
+  turniej:
+    description: Statystyki Hype i ranking.
+    usage: /turniej [top|stats [gracz]]
+    permission: fortnitemc.use
+permissions:
+  fortnitemc.use:
+    description: Podstawowe komendy gracza.
+    default: true
+  fortnitemc.admin:
+    description: Komendy administracyjne.
+    default: op

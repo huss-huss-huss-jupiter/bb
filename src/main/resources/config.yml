@@ -1,0 +1,375 @@
+# ==========================================================
+#  FortniteMC - konfiguracja
+#  Identyfikatory ItemsAdder ("ia-id") sa opcjonalne: gdy ItemsAdder
+#  lub dany przedmiot nie istnieje, uzywany jest "fallback-material".
+# ==========================================================
+
+combat:
+  max-health: 100      # HP w skali Fortnite (na pasku zawsze 10 serc)
+  max-shield: 100
+
+locker:
+  rotation-step-degrees: 6.0
+  actionbar:
+    use-font-images: true   # placeholdery czcionek ItemsAdder (font_images)
+    format: "&f:fortnite_mouse_left: &7Poprzedni   &f:fortnite_mouse_right: &7Nastepny   &f:fortnite_key_f: &7Kategoria   &f:fortnite_key_shift: &7Zapisz i wyjdz"
+    plain: "&fLPM &7Poprzedni  &8|  &fPPM &7Nastepny  &8|  &fF &7Kategoria  &8|  &fShift &7Zapisz i wyjdz"
+  # "skin-name" = nazwa skina w SkinsRestorer (/sr createcustom ...), nick Mojang albo URL
+  skins:
+    jonesy:
+      name: "&7Jonesy"
+      skin-name: "Jonesy"
+      rarity: COMMON
+    peely:
+      name: "&6Peely"
+      skin-name: "fortnite_peely"
+      rarity: LEGENDARY
+    raven:
+      name: "&5Raven"
+      skin-name: "fortnite_raven"
+      rarity: EPIC
+  pickaxes:
+    default_pickaxe:
+      name: "&7Kilof Zwykly"
+      ia-id: "fortnite:pickaxe_default"
+      fallback-material: IRON_PICKAXE
+      rarity: COMMON
+    candy_axe:
+      name: "&aCukierkowy Topor"
+      ia-id: "fortnite:pickaxe_candy"
+      fallback-material: GOLDEN_PICKAXE
+      rarity: UNCOMMON
+    reaper:
+      name: "&6Zniwiarz"
+      ia-id: "fortnite:pickaxe_reaper"
+      fallback-material: NETHERITE_PICKAXE
+      rarity: LEGENDARY
+  gliders:
+    default_glider:
+      name: "&7Lotnia Zwykla"
+      ia-id: "fortnite:glider_default"
+      fallback-material: FEATHER
+      rarity: COMMON
+    umbrella:
+      name: "&bParasol Zwyciezcy"
+      ia-id: "fortnite:glider_umbrella"
+      fallback-material: WHITE_BANNER
+      rarity: RARE
+    dragon:
+      name: "&6Smocza Lotnia"
+      ia-id: "fortnite:glider_dragon"
+      fallback-material: DRAGON_HEAD
+      rarity: LEGENDARY
+
+match:
+  min-players: 1
+  team-size: 1                 # 1 = solo, 2 = duo, 4 = squad (Reboot ma sens przy >= 2)
+  friendly-fire: false
+  max-duration-minutes: 30
+  victory-delay-seconds: 12
+  glider-deploy-height: 35.0
+
+bus:
+  model-item: "fortnite:bus_bojowy"
+  fallback-material: MINECART
+  speed-blocks-per-second: 14.0
+
+storm:
+  initial-radius: 500
+  phases:
+    p1: {wait-seconds: 90, shrink-seconds: 80, radius: 320, damage: 1.0}
+    p2: {wait-seconds: 60, shrink-seconds: 60, radius: 200, damage: 2.0}
+    p3: {wait-seconds: 45, shrink-seconds: 45, radius: 110, damage: 5.0}
+    p4: {wait-seconds: 30, shrink-seconds: 40, radius: 50, damage: 8.0}
+    p5: {wait-seconds: 20, shrink-seconds: 30, radius: 12, damage: 10.0}
+
+chests:
+  items-min: 3
+  items-max: 5
+  category-weights: {weapon: 50, heal: 30, ammo: 20}
+  rarity-weights: {COMMON: 50, UNCOMMON: 25, RARE: 14, EPIC: 8, LEGENDARY: 3}
+
+reboot:
+  card-item: "fortnite:reboot_card"
+  card-fallback-material: NAME_TAG
+  card-lifetime-seconds: 90
+  spawn-height: 80
+
+islands:
+  world-border-size: 300
+  register-in-multiverse: true
+  settings-item: "fortnite:island_settings"
+  settings-fallback-material: NETHER_STAR
+  # "klucz" lub "klucz*ilosc"
+  play-loadout: [scar, pump_shotgun, tac_smg, bolt_sniper, chug_jug, mini_shield, "ammo_light*180", "ammo_medium*180", "ammo_shells*40", "ammo_heavy*20"]
+
+tournament:
+  hype: {elimination: 20, victory: 60}
+  divisions:
+    open: {name: "&7Open", min: 0}
+    contender: {name: "&bContender", min: 500}
+    champion: {name: "&6Champion", min: 1500}
+
+weapons:
+  pistol:
+    ia-id: "fortnite:pistol"
+    fallback-material: WOODEN_HOE
+    name: "Pistolet"
+    rarity: COMMON
+    mode: HITSCAN
+    damage: 24
+    headshot-multiplier: 2.0
+    range: 70
+    fire-delay-ticks: 7
+    spread: 1.5
+    magazine: 16
+    reload-ticks: 36
+    ammo: ammo_light
+    sound: "entity.arrow.shoot"
+    loot-weight: 12
+  pump_shotgun:
+    ia-id: "fortnite:pump_shotgun"
+    fallback-material: STONE_HOE
+    name: "Pump Shotgun"
+    rarity: UNCOMMON
+    mode: HITSCAN
+    damage: 11
+    pellets: 8
+    headshot-multiplier: 1.5
+    range: 25
+    fire-delay-ticks: 25
+    spread: 5.5
+    magazine: 5
+    reload-ticks: 60
+    ammo: ammo_shells
+    sound: "entity.generic.explode"
+    loot-weight: 10
+  tac_smg:
+    ia-id: "fortnite:tac_smg"
+    fallback-material: IRON_HOE
+    name: "Tactical SMG"
+    rarity: RARE
+    mode: HITSCAN
+    damage: 19
+    headshot-multiplier: 1.5
+    range: 55
+    fire-delay-ticks: 2
+    spread: 2.5
+    magazine: 30
+    reload-ticks: 40
+    ammo: ammo_light
+    sound: "entity.firework_rocket.shoot"
+    loot-weight: 10
+  scar:
+    ia-id: "fortnite:scar"
+    fallback-material: DIAMOND_HOE
+    name: "SCAR"
+    rarity: LEGENDARY
+    mode: HITSCAN
+    damage: 33
+    headshot-multiplier: 1.5
+    range: 90
+    fire-delay-ticks: 4
+    spread: 1.0
+    magazine: 30
+    reload-ticks: 50
+    ammo: ammo_medium
+    sound: "entity.firework_rocket.blast"
+    loot-weight: 8
+  bolt_sniper:
+    ia-id: "fortnite:bolt_sniper"
+    fallback-material: NETHERITE_HOE
+    name: "Bolt-Action Sniper"
+    rarity: EPIC
+    mode: HITSCAN
+    damage: 105
+    headshot-multiplier: 2.0
+    range: 220
+    fire-delay-ticks: 35
+    spread: 0.0
+    magazine: 1
+    reload-ticks: 45
+    ammo: ammo_heavy
+    sound: "entity.generic.explode"
+    loot-weight: 6
+  rocket_launcher:
+    ia-id: "fortnite:rocket_launcher"
+    fallback-material: GOLDEN_HOE
+    name: "Wyrzutnia Rakiet"
+    rarity: LEGENDARY
+    mode: PROJECTILE
+    damage: 100
+    range: 100
+    projectile-speed: 2.2
+    splash-radius: 4.5
+    fire-delay-ticks: 30
+    spread: 0.0
+    magazine: 1
+    reload-ticks: 70
+    ammo: ammo_rockets
+    sound: "entity.firework_rocket.launch"
+    loot-weight: 4
+
+healing:
+  bandage:
+    ia-id: "fortnite:bandage"
+    fallback-material: PAPER
+    name: "Bandaz"
+    rarity: COMMON
+    heal: 15
+    heal-cap: 75
+    use-ticks: 80
+    loot-weight: 12
+  mini_shield:
+    ia-id: "fortnite:mini_shield"
+    fallback-material: POTION
+    name: "Mini Tarcza"
+    rarity: UNCOMMON
+    shield: 25
+    shield-cap: 50
+    use-ticks: 40
+    loot-weight: 12
+  medkit:
+    ia-id: "fortnite:medkit"
+    fallback-material: RED_BANNER
+    name: "Apteczka"
+    rarity: RARE
+    heal: 100
+    heal-cap: 100
+    use-ticks: 200
+    loot-weight: 8
+  shield_potion:
+    ia-id: "fortnite:shield_potion"
+    fallback-material: HONEY_BOTTLE
+    name: "Eliksir Tarczy"
+    rarity: EPIC
+    shield: 50
+    shield-cap: 100
+    use-ticks: 100
+    loot-weight: 6
+  slurp_juice:
+    ia-id: "fortnite:slurp_juice"
+    fallback-material: EXPERIENCE_BOTTLE
+    name: "Slurp Juice"
+    rarity: EPIC
+    heal: 25
+    heal-cap: 100
+    shield: 25
+    shield-cap: 100
+    use-ticks: 60
+    loot-weight: 6
+  chug_jug:
+    ia-id: "fortnite:chug_jug"
+    fallback-material: DRAGON_BREATH
+    name: "Chug Jug"
+    rarity: LEGENDARY
+    heal: 100
+    heal-cap: 100
+    shield: 100
+    shield-cap: 100
+    use-ticks: 150
+    loot-weight: 3
+
+ammo:
+  ammo_light:
+    ia-id: "fortnite:ammo_light"
+    fallback-material: IRON_NUGGET
+    name: "Amunicja lekka"
+    pickup-amount: 30
+  ammo_medium:
+    ia-id: "fortnite:ammo_medium"
+    fallback-material: GOLD_NUGGET
+    name: "Amunicja srednia"
+    pickup-amount: 30
+  ammo_shells:
+    ia-id: "fortnite:ammo_shells"
+    fallback-material: RED_DYE
+    name: "Naboje do strzelby"
+    pickup-amount: 8
+  ammo_heavy:
+    ia-id: "fortnite:ammo_heavy"
+    fallback-material: NETHERITE_SCRAP
+    name: "Amunicja ciezka"
+    pickup-amount: 6
+  ammo_rockets:
+    ia-id: "fortnite:ammo_rockets"
+    fallback-material: BLAZE_POWDER
+    name: "Rakiety"
+    pickup-amount: 3
+
+messages:
+  prefix: "&8[&bFortnite&9MC&8] &7"
+  no-permission: "&cNie masz uprawnien."
+  players-only: "&cTa komenda jest tylko dla graczy."
+  locker-already: "&cJestes juz w szafce."
+  locker-in-match: "&cNie mozesz otworzyc szafki podczas meczu."
+  locker-need-citizens: "&cSzafka 3D wymaga pluginu Citizens."
+  locker-not-ready: "&cSzafka nie jest skonfigurowana (/szafkaadmin camera|pedestal|lobby)."
+  locker-error: "&cNie udalo sie otworzyc szafki: {error}"
+  locker-saved: "&aWybor zapisany!"
+  locker-bossbar: "&e{category} &8» &f{name} &7({index}/{total})"
+  locker-empty: "&7brak przedmiotow"
+  skin-applying: "&7Nakladam skin..."
+  skin-applied: "&aSkin zostal zmieniony."
+  skin-failed: "&cNie udalo sie nalozyc skina (sprawdz SkinsRestorer i nazwe skina)."
+  category-skins: "Skiny"
+  category-pickaxes: "Kilofy"
+  category-gliders: "Lotnie"
+  admin-set: "&aUstawiono &f{what}&a."
+  usage-szafkaadmin: "&cUzycie: /szafkaadmin <camera|pedestal|lobby>"
+  usage-bradmin: "&cUzycie: /bradmin <bus_start|bus_end|zone_center|add_chest|add_van|remove_chest|remove_van|status|reload>"
+  br-look-at-block: "&cSpojrz na blok (max 6 kratek)."
+  br-chest-added: "&aZarejestrowano skrzynie."
+  br-chest-removed: "&aUsunieto skrzynie z rejestru."
+  br-van-added: "&aZarejestrowano furgonetke Reboot."
+  br-van-removed: "&aUsunieto furgonetke z rejestru."
+  br-not-registered: "&cTen blok nie jest zarejestrowany."
+  br-status: "&7Skrzynie: &f{chests} &7| Furgonetki: &f{vans}"
+  br-reloaded: "&aPrzeladowano konfiguracje."
+  match-already: "&cMecz juz trwa."
+  match-none: "&cNie ma trwajacego meczu."
+  match-need-config: "&cBrakuje ustawien: &f{what}"
+  match-no-players: "&cZa malo graczy do startu."
+  match-stopped: "&eMecz zostal zatrzymany."
+  match-title: "&b&lAUTOBUS BOJOWY"
+  match-subtitle: "&7Nacisnij &fShift&7, aby wyskoczyc!"
+  match-timeout: "&cCzas meczu minal."
+  glider-open: "&bLotnia otwarta!"
+  glider-land: "&7Ladowanie zakonczone."
+  storm-wait-bar: "&5Burza &8» &fFaza {phase} &7za &e{time}"
+  storm-shrink-bar: "&5Burza sie zaweza &8» &fFaza {phase} &7- &e{time}"
+  storm-final-bar: "&5Ostatnia strefa"
+  storm-shrink-msg: "&5Burza zaczyna sie zwezac! &7(Faza {phase})"
+  elim-player: "&c{victim} &7zostal wyeliminowany przez &a{killer} &7({weapon})"
+  elim-env: "&c{victim} &7zostal wyeliminowany."
+  victory-title: "&6&lVICTORY ROYALE"
+  victory-subtitle: "&e#1"
+  victory-broadcast: "&6&l#1 VICTORY ROYALE &e- {players}"
+  reboot-dropped: "&b{player} &7zostal wyeliminowany! Podnies &bKarte Reboot &7i uzyj jej na furgonetce ({seconds}s)."
+  reboot-expired: "&7Karta Reboot gracza &b{player} &7wygasla."
+  reboot-need-card: "&cPotrzebujesz Karty Reboot kolegi z druzyny."
+  reboot-wrong-team: "&cTo nie jest karta Twojej druzyny."
+  reboot-not-eliminated: "&cTen gracz juz zyje."
+  reboot-offline: "&cTen gracz jest offline."
+  reboot-revived: "&a{player} &7zostal odrodzony przez &a{by}&7!"
+  reboot-card-name: "&bKarta Reboot &7- &f{player}"
+  combat-no-ammo: "&cBrak amunicji!"
+  combat-reloading: "&eLadowanie..."
+  heal-full: "&7Nie potrzebujesz tego teraz."
+  island-created: "&aStworzono Twoja wyspe!"
+  island-teleport: "&aTeleportacja na wyspe."
+  island-busy: "&cNie mozesz tego zrobic podczas meczu lub w szafce."
+  island-mode-build: "&aTryb budowania &7- wszyscy na wyspie maja Creative."
+  island-mode-play: "&cTryb gry &7- Adventure + bronie do walki."
+  island-not-owner: "&cTylko wlasciciel wyspy moze to zmienic."
+  island-no-island: "&cNie masz wyspy. Uzyj /kreator."
+  island-target-offline: "&cGracz jest offline."
+  island-invite-sent: "&aWyslano zaproszenie do &f{player}&a."
+  island-invite-received: "&b{owner} &7zaprasza Cie na swoja wyspe. &a[Kliknij, aby dolaczyc]"
+  island-invite-none: "&cNie masz zadnego zaproszenia."
+  island-invite-expired: "&cZaproszenie wygaslo."
+  island-usage: "&cUzycie: /zapros <gracz> lub /zapros akceptuj"
+  hype-elim: "&e+{amount} Hype &7(eliminacja)"
+  hype-win: "&6+{amount} Hype &7(Victory Royale)"
+  turniej-stats: "&8&m----&r &bTwoje statystyki &f{player} &8&m----"
+  turniej-top: "&8&m----&r &6Top 10 Hype &8&m----"
